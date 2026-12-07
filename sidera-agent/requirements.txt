@@ -1,0 +1,7 @@
+certifi==2026.11.20
+charset-normalizer==3.5.3
+feedparser==6.0.12
+idna==3.20
+requests==2.33.0
+sgmllib3k==1.0.0
+urllib3==2.8.0
