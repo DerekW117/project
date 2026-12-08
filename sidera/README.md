@@ -1,4 +1,4 @@
-# Sidera 后端 · P0
+# Sidera 后端
 
 从 sidera/ 运行。使用 Python 3.12，运行环境和数据库均位于项目本地。
 
@@ -61,3 +61,27 @@ sudo pmset repeat wakeorpoweron MTWRFSU 03:20:00
 ## 容器
 
 在已安装 Docker 的主机执行 `docker compose up --build -d`。服务通过宿主机回环地址的 8765 端口访问，数据库保存在命名卷 database。容器和 Mac 原生服务使用相同宿主机端口，两种方式择一运行。
+
+## P1 数据层
+
+启动时自动升级至迁移 0002。feedback 支持单独关联原始稿件、单独关联事件，或同时关联两者。数据库检查至少存在一个目标，并验证目标外键。存在原始稿件反馈时，降级操作会停止，以保护已有标注。
+
+在 sidera/ 内运行以下命令。采集器写入 news_item 与 source_health，保留合格来源和时间窗口内的原始稿供训练。重复采集更新同一出版商、同一链接的稿件，保留已有事件关系。当前阶段通过命令触发采集。
+
+```sh
+.venv/bin/python -m app.providers.news.collect
+.venv/bin/python -m app.providers.news.collect --search 'OpenAI'
+.venv/bin/python ops/compare_p1.py
+```
+
+白名单、出版商域名和 TradingView 供稿方映射集中于 config/sources.yaml。Google 搜索只用于发现链接，进入候选池须有白名单出版商原文及其发布时间。无法还原到出版商的 Google 包装链接跳过。RSS 解析器移植自旧项目 TrendRadar，许可证位于 app/providers/news/LICENSE，本版以原文发布时间为准。
+
+同窗验收工具需要 Node，并从同仓库的旧分支目录读取原有采集函数。它并发启动两端，用独立临时库核对排名前的不同原文 URL。四类交易日边界见 tests/test_p1.py。P1 沿用交接手册的窗口以便与旧版比较；晨晚报的新窗口在 P3 实施。
+
+接口为 GET /api/sources/health、GET /api/quotes?symbols=SPY,QQQ 和 GET /api/history/SPY?range=1mo。报价只使用当前时段近 30 分钟内带时间戳的成交或报价，无有效数据则返回空价格。
+
+旧 Site 导入命令接受只含 watch、notes、templates、history 数组的 JSON，可重复执行。历史日报原文保存在 digest，白名单原稿和对应名次导入 news_item、event_cluster 和 digest_item。
+
+```sh
+.venv/bin/python -m app.import_legacy data/browser.json --events ../sidera-agent/sites/market-desk/events-20261202.json
+```

@@ -2,7 +2,7 @@
 from datetime import datetime
 from typing import ClassVar
 
-from sqlalchemy import JSON, Column, UniqueConstraint
+from sqlalchemy import CheckConstraint, JSON, Column, UniqueConstraint
 from sqlmodel import Field, SQLModel
 
 
@@ -104,7 +104,9 @@ class CalendarEvent(Row, table=True):
 
 
 class Feedback(Row, table=True):
-    event_id: int = Field(foreign_key="event_cluster.id")
+    __table_args__ = (CheckConstraint("event_id IS NOT NULL OR news_item_id IS NOT NULL", name="feedback_target"),)
+    event_id: int | None = Field(default=None, foreign_key="event_cluster.id")
+    news_item_id: int | None = Field(default=None, foreign_key="news_item.id")
     label: str
     rating: int | None = None
     impact_correct: bool | None = None

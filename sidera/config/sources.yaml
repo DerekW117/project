@@ -1,0 +1,40 @@
+PANews:
+  adapter: rss
+  domain: panewslab.com
+  url: https://www.panewslab.com/rss.xml?lang=zh&type=NORMAL%2CNEWS
+  language: zh
+  provider: panews
+华尔街见闻:
+  adapter: wallstreet
+  domain: wallstreetcn.com
+  url: https://dedicated.wallstreetcn.com/rss.xml
+  lives: https://api-one-wscn.awtmt.com/apiv1/content/lives
+  language: zh
+Benzinga:
+  adapter: rss
+  domain: benzinga.com
+  url: https://www.benzinga.com/feed
+  language: en
+  provider: benzinga
+金十数据:
+  adapter: jin10
+  domain: jin10.com
+  url: https://www.jin10.com/flash_newest.js
+  language: zh
+财联社:
+  adapter: cls
+  domain: cls.cn
+  url: https://m.cls.cn/telegraph
+  language: zh
+TradingView:
+  adapter: tradingview
+  domain: tradingview.com
+  url: https://news-headlines.tradingview.com/headlines/?locale=en&client=web
+  language: en
+  provider: tradingview
+路透社:
+  adapter: tradingview
+  domain: reuters.com
+  url: https://news-headlines.tradingview.com/headlines/?locale=en&client=web&provider=reuters
+  language: en
+  provider: reuters

@@ -6,3 +6,5 @@
 !alembic.ini
 !requirements.txt
 **/__pycache__
+!config/
+!config/**

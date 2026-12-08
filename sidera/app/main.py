@@ -8,6 +8,7 @@ from fastapi import FastAPI, HTTPException
 from sqlalchemy.exc import SQLAlchemyError
 
 from app.db.connection import ROOT, database_path, engine_for
+from app.providers.api import router
 
 
 @asynccontextmanager
@@ -23,6 +24,7 @@ async def lifespan(app):
 
 
 app = FastAPI(title="Sidera", lifespan=lifespan)
+app.include_router(router)
 
 
 @app.get("/api/health")
