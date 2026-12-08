@@ -1,0 +1,22 @@
+name: Sidera backend tests
+on:
+  push:
+    branches: [sidera-backend]
+  pull_request:
+    branches: [sidera-backend]
+permissions:
+  contents: read
+jobs:
+  pytest:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: sidera
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: python -m pip install -r requirements-test.txt
+      - run: python -m pytest -q
+      - run: docker compose build
