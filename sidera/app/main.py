@@ -25,7 +25,7 @@ async def lifespan(app):
 app = FastAPI(title="Sidera", lifespan=lifespan)
 
 
-@app.get("/health")
+@app.get("/api/health")
 def health():
     try:
         with app.state.engine.connect() as connection:

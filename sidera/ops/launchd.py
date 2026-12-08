@@ -1,5 +1,4 @@
 """Render launchd definitions for the current checkout. Installation is separate."""
-import getpass
 import plistlib
 from pathlib import Path
 
@@ -8,7 +7,7 @@ output = root / "data/launchd"
 output.mkdir(parents=True, exist_ok=True)
 python = str(root / ".venv/bin/python")
 common = {
-    "UserName": getpass.getuser(),
+    "LimitLoadToSessionType": "Aqua",
     "WorkingDirectory": str(root),
     "Umask": 0o077,
 }

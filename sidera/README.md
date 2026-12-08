@@ -9,27 +9,54 @@ python3.12 -m venv .venv
 .venv/bin/python -m uvicorn app.main:app --host 127.0.0.1 --port 8765
 ```
 
-打开 [健康检查](http://127.0.0.1:8765/health) 或 [接口文档](http://127.0.0.1:8765/docs)。启动时 Alembic 自动迁移 SQLite 到当前版本。默认数据库在 data/sidera.sqlite3，SIDERA_DB 可指定独立测试库。服务和备份均应以普通用户身份运行。
+打开 [健康检查](http://127.0.0.1:8765/api/health) 或 [接口文档](http://127.0.0.1:8765/docs)。启动时 Alembic 自动迁移 SQLite 到当前版本。默认数据库在 data/sidera.sqlite3，SIDERA_DB 可指定独立测试库。服务和备份均应以普通用户身份运行。
 
 ## Mac 自启和备份
 
-在最终运行目录执行下面的命令生成 plist，然后检查其中的路径。项目或虚拟环境移动后需要重新生成。安装系统任务和修改电源设置均须事先经 Derek 确认。
+登录 Mac 图形桌面后在终端执行。生成 plist 后，先卸载上个版本以管理员身份安装的两个系统任务，避免抢占端口或重复备份。仅清理旧 LaunchDaemon 需要 sudo。用户 LaunchAgent 安装在当前用户的 gui 域，登录后运行，退出登录后停止。
 
 ```sh
+(
+set -e
+cd /Users/derek/.codex/worktrees/sidera-backend/project/sidera
+.venv/bin/python -m pip install -r requirements.txt
 .venv/bin/python ops/launchd.py
 plutil -lint data/launchd/*.plist
+domain="gui/$(id -u)"
+mkdir -p "$HOME/Library/LaunchAgents"
+for job in backend backup; do
+  label="com.sidera.$job"
+  old="/Library/LaunchDaemons/$label.plist"
+  if launchctl print "system/$label" >/dev/null 2>&1; then
+    sudo launchctl bootout "system/$label"
+  fi
+  if [ -f "$old" ]; then sudo rm "$old"; fi
+  if launchctl print "$domain/$label" >/dev/null 2>&1; then
+    launchctl bootout "$domain/$label"
+  fi
+  dest="$HOME/Library/LaunchAgents/$label.plist"
+  install -m 644 "data/launchd/$label.plist" "$dest"
+  launchctl bootstrap "$domain" "$dest"
+done
+)
 ```
 
-两个系统级 LaunchDaemon 分别以当前用户身份启动本机服务和运行备份。服务随系统启动并在进程异常退出后重启。FileVault 冷启动需要解锁磁盘。备份任务按 Mac 本地时间每天中午运行，SQLite 在线备份会包含已提交的 WAL 数据，校验完成后原子替换当日副本，并保留最近 14 个日期的备份。目标为用户 iCloud Drive 的 Sidera/backups，云端同步依赖 iCloud 登录及网络。任务执行错误可以在 data/launchd/backup.log 查看。
+登录后核验服务、备份日程和数据库。备份按本机时间每天 12:00 写入 iCloud Drive 的 Sidera/backups，保留最近 14 天。
 
 ```sh
-for job in backend backup; do
-  sudo install -o root -g wheel -m 644 "data/launchd/com.sidera.$job.plist" /Library/LaunchDaemons/ &&
-  sudo launchctl bootstrap system "/Library/LaunchDaemons/com.sidera.$job.plist" || break
-done
+launchctl print "gui/$(id -u)/com.sidera.backend"
+launchctl print "gui/$(id -u)/com.sidera.backup"
+curl -fsS http://127.0.0.1:8765/api/health
 ```
 
-接电防休眠可用 `sudo pmset -c sleep 0`。洛杉矶本地 03:20 每日唤醒可用 `sudo pmset repeat wakeorpoweron MTWRFSU 03:20:00`。设置前先用 `pmset -g sched` 核对已有重复计划。锁屏和显示器熄灭不影响后台任务。
+电源设置与用户任务独立。先检查现有设置，重复唤醒计划会替换现有重复计划。按需执行后两条命令。
+
+```sh
+pmset -g custom
+pmset -g sched
+sudo pmset -c sleep 0
+sudo pmset repeat wakeorpoweron MTWRFSU 03:20:00
+```
 
 ## 容器
 

@@ -25,7 +25,7 @@ def db(tmp_path, monkeypatch):
 def test_startup_health_and_schema(db):
     for _ in range(2):
         with TestClient(app) as client:
-            assert client.get("/health").json() == {"status": "ok", "database": "ok", "revision": "0001"}
+            assert client.get("/api/health").json() == {"status": "ok", "database": "ok", "revision": "0001"}
             assert set(inspect(app.state.engine).get_table_names()) == set(SQLModel.metadata.tables) | {"alembic_version"}
             assert len(SQLModel.metadata.tables) == 13
             with app.state.engine.connect() as connection:
@@ -36,7 +36,7 @@ def test_health_detects_schema_loss(db):
     with TestClient(app) as client:
         with app.state.engine.begin() as connection:
             connection.exec_driver_sql("DELETE FROM alembic_version")
-        assert client.get("/health").status_code == 503
+        assert client.get("/api/health").status_code == 503
 
 
 def test_migration_round_trip(db):
