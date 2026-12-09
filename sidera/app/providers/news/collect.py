@@ -40,6 +40,10 @@ async def collect(engine, start, end, search=None):
             jobs.extend((name, "google/" + topic, discover(client, name, cfg, entries, start))
                         for name, cfg in registry.items())
         batches = await asyncio.gather(*(measure(n, c, req, start, end) for n, c, req in jobs))
+    return store_batches(engine, registry, batches)
+
+
+def store_batches(engine, registry, batches):
     now = datetime.now(UTC)
     counts = {}
     with Session(engine) as session, session.begin():

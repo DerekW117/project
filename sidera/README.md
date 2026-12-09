@@ -95,3 +95,15 @@ sudo pmset repeat wakeorpoweron MTWRFSU 03:20:00
 预算按北京时间换日。云端请求前在 SQLite 写事务中预留该次额度，完成后按返回的用量结算。超时、响应丢失和异常退出时保留未核实的预留，避免重试透支；本地调用费用为零。GET /api/usage?day=YYYY-MM-DD 可按日期查询。P6a 尚未启用。
 
 在本机用户级服务中，data/qwen/ 可存放已有 llama.cpp 和 GGUF 的本地副本。此目录优先于旧站的 Documents 路径，避免登录任务对 Documents 的访问差异；它随 data/ 排除在 Git 之外。
+
+### P6a 训练工作台
+
+打开 <http://127.0.0.1:8765/train/>。A/S/D 选择有用、没用或应该排更前，1–5 评分，Y/N/U 判断模型影响是否正确，Enter 提交。按住 V 或录音按钮说话，松开后可编辑中文转写，再随标注保存。音频只交给本机 whisper.cpp，文本理由随后参与模型提示。导出按钮下载含原稿、预测和人工标注的 JSON。
+
+后端进程每 12 分钟采集，按两个频道分别回补华尔街见闻最近三周快讯；进度随每个成功的日期窗口写入库。后台持续给候选分批打分。待评分与未聚类原稿也可标注。使用已配置的新闻评分模型及 P2 的预算和回退设置。
+
+在设置页填写 Obsidian 仓库绝对路径并打开写入开关。每个有标注理由的北京时间自然周结束后，后端在下一轮检查中生成建议，写入仓库的 Sidera/训练/。下次启动会检查漏跑的周。项目阶段报告保存在 docs/reports；用户可在 Obsidian 仓库根目录运行下列命令以链接项目文档。
+
+```sh
+mkdir -p 项目 && ln -s "/Users/derek/.codex/worktrees/sidera-backend/project/sidera/docs" 项目/Sidera
+```

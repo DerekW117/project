@@ -106,3 +106,30 @@ def daily_usage(request: Request, day: date | None = None):
     with Session(request.app.state.engine) as db:
         day = day or today()
         return {"day":day,"models":usage(db, day)}
+
+
+class VaultPreferences(BaseModel):
+    path: str
+    enabled: bool
+
+
+@router.get("/settings/obsidian")
+def get_vault(request: Request):
+    from app.obsidian import preferences
+    with Session(request.app.state.engine) as db:
+        return preferences(db)
+
+
+@router.put("/settings/obsidian")
+def set_vault(request: Request, prefs: VaultPreferences):
+    from app.obsidian import vault
+    path = prefs.path.strip()
+    if prefs.enabled:
+        try:
+            path = str(vault(path))
+        except (ValueError, OSError) as exc:
+            raise HTTPException(422, str(exc)) from exc
+    with Session(request.app.state.engine) as db, db.begin():
+        save(db, "obsidian.path", path)
+        save(db, "obsidian.enabled", "1" if prefs.enabled else "0")
+    return {"path": path, "enabled": prefs.enabled}

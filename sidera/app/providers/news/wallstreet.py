@@ -3,9 +3,11 @@ from datetime import UTC, datetime
 from .common import Story, allowed, clean, read
 
 
-async def lives(client, name, cfg, channel, since):
+async def lives(client, name, cfg, channel, since, before=None):
     result = []
     params = {"channel": channel, "limit": 100}
+    if before:
+        params["cursor"] = int(before.timestamp())
     for _ in range(30):
         data = (await read(client, cfg["lives"], **params)).json()["data"]
         items = data["items"]

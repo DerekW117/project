@@ -15,6 +15,8 @@ from fastapi import FastAPI, HTTPException
 from sqlalchemy.exc import SQLAlchemyError
 
 from app.db.connection import ROOT, database_path, engine_for
+from app.training.api import router as training_router
+from app.training.jobs import schedule
 from app.providers.api import router
 
 
@@ -25,9 +27,11 @@ async def lifespan(app):
     app.state.head = ScriptDirectory.from_config(config).get_current_head()
     app.state.engine = engine_for(database_path())
     app.state.gateway = Gateway(app.state.engine)
+    scheduler = schedule(app.state.engine, app.state.gateway)
     try:
         yield
     finally:
+        scheduler.shutdown(wait=False)
         await app.state.gateway.local.close()
         app.state.engine.dispose()
 
@@ -50,7 +54,9 @@ def health():
 
 # The SPA is built by Vite before deployment.
 
+app.include_router(training_router)
 app.include_router(model_router)
+app.mount("/train", StaticFiles(directory=ROOT / "frontend/dist", html=True, check_dir=False), name="training")
 app.mount("/settings", StaticFiles(directory=ROOT / "frontend/dist", html=True, check_dir=False), name="settings")
 
 

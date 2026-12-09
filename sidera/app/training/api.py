@@ -1,0 +1,84 @@
+import asyncio
+import subprocess
+from datetime import UTC, datetime, time
+from typing import Literal
+
+from fastapi import APIRouter, Depends, HTTPException, Query, Request
+from pydantic import BaseModel, Field
+from sqlalchemy import func, text
+from sqlmodel import Session, select
+
+from app.db.models import Feedback, NewsItem, Source, TrainingScore
+from app.providers.llm.api import local_request
+from app.providers.llm.storage import BJ, today
+from .scoring import queue
+from .voice import MAX_BYTES, transcribe
+
+router = APIRouter(prefix="/api/train", dependencies=[Depends(local_request)])
+
+
+class Label(BaseModel):
+    news_item_id: int
+    label: Literal["有用", "没用", "应该排更前"]
+    rating: int = Field(ge=1, le=5)
+    impact_correct: bool | None = None
+    transcript: str = Field(default="", max_length=4000)
+
+
+@router.get("/queue")
+def get_queue(request: Request, limit: int = Query(20, ge=1, le=100)):
+    with Session(request.app.state.engine) as db:
+        return queue(db, limit)
+
+
+@router.post("/label")
+def submit(request: Request, label: Label):
+    with Session(request.app.state.engine) as db:
+        db.exec(text("BEGIN IMMEDIATE"))
+        item = db.get(NewsItem, label.news_item_id)
+        if item is None:
+            raise HTTPException(404, "候选新闻不存在")
+        row = db.exec(select(Feedback).where(Feedback.news_item_id == item.id)).first()
+        if row is None:
+            db.add(Feedback(**label.model_dump(), event_id=item.cluster_id, created_at=datetime.now(UTC)))
+        else:
+            for key, val in label.model_dump().items():
+                setattr(row, key, val)
+        db.commit()
+    return {"ok": True}
+
+
+@router.get("/stats")
+def stats(request: Request):
+    with Session(request.app.state.engine) as db:
+        start = datetime.combine(today(), time.min, BJ)
+        count = select(func.count(Feedback.id))
+        total = db.exec(count).one()
+        return dict(today=db.exec(count.where(Feedback.created_at >= start)).one(), total=total, remaining=max(0,300-total))
+
+
+@router.get("/export")
+def export(request: Request):
+    with Session(request.app.state.engine) as db:
+        rows = db.exec(select(Feedback, NewsItem, Source.name, TrainingScore)
+                       .join(NewsItem, Feedback.news_item_id == NewsItem.id).join(Source, NewsItem.source_id == Source.id)
+                       .outerjoin(TrainingScore, TrainingScore.news_item_id == NewsItem.id).order_by(Feedback.id))
+        return [dict(**f.model_dump(exclude={"audio_path"}), title=n.title, summary=n.summary, source=s, url=n.url,
+                     published_at=n.published_at, symbols=n.symbols, prediction=score.model_dump() if score else None)
+                for f,n,s,score in rows]
+
+
+@router.post("/voice")
+async def voice(request: Request):
+    buf = bytearray()
+    async for chunk in request.stream():
+        if len(buf) + len(chunk) > MAX_BYTES:
+            raise HTTPException(413, "每段语音限 90 秒")
+        buf.extend(chunk)
+    try:
+        transcript = await asyncio.to_thread(transcribe, bytes(buf))
+    except ValueError as exc:
+        raise HTTPException(422, str(exc)) from exc
+    except (OSError, subprocess.SubprocessError) as exc:
+        raise HTTPException(503, "本机 whisper.cpp 转写失败，请检查安装或输入文字") from exc
+    return {"text": transcript}

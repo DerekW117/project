@@ -9,3 +9,4 @@ PyYAML>=6,<7
 openai>=2,<3
 cryptography>=44
 keyring>=25,<27; sys_platform == "darwin"
+APScheduler>=3.10,<4

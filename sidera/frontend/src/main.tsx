@@ -1,3 +1,6 @@
+import {api,message} from "./request";
+import {Vault} from "./Vault";
+import {Training} from "./Training";
 import {useEffect,useState} from "react";
 import {createRoot} from "react-dom/client";
 import "./style.css";
@@ -6,13 +9,6 @@ type Model={id:string,name:string,model:string,available:boolean,last_four:strin
 type Settings={models:Model[],tasks:Record<string,string>,daily_limit:number,spent:number,paused:boolean};
 type Usage={day:string,models:{model:string,calls:number,cost:number,input:number,output:number}[]};
 const taskNames:Record<string,string>={news_score:"新闻打分",impact:"影响评级",digest:"日报正文",chat:"对话问答"};
-async function api<T>(path:string,method="GET",body?:unknown):Promise<T>{
-  const r=await fetch("/api/"+path,{method,cache:"no-store",headers:{"Content-Type":"application/json","X-Sidera-Request":"settings"},body:body===undefined?undefined:JSON.stringify(body)});
-  const data=await r.json();
-  if(!r.ok) throw Error(typeof data.detail==="string"?data.detail:"请求失败，请检查输入");
-  return data as T;
-}
-function message(e:unknown){return e instanceof Error?e.message:"请求失败";}
 function ModelRow({model,refresh}:{model:Model,refresh:()=>Promise<void>}){
   const [key,setKey]=useState(""),[busy,setBusy]=useState(false),[status,setStatus]=useState("");
   async function action(test:boolean){
@@ -50,14 +46,14 @@ function App(){
     setBusy(true);
     try{await api("settings","PUT",{tasks,daily_limit:Number(limit)});setMsg("任务模型与预算已保存");await refresh()}catch(e){setMsg(message(e))}finally{setBusy(false)}
   }
-  return <><header><span className="logo">◇</span> Sidera <span className="divider">/</span><span>投研工作台</span></header><main>
+  return <><header><span className="logo">◇</span> Sidera <span className="divider">/</span><span>投研工作台</span><a href="/train/">训练工作台</a></header><main>
     <h1>模型设置</h1>{settings?<><section><h2>模型连接</h2>{settings.models.map(m=><ModelRow key={m.id} model={m} refresh={refresh}/>)}</section>
     <section><h2>任务与预算</h2><form onSubmit={e=>{e.preventDefault();void save()}}><div className="grid">{Object.entries(tasks).map(([t,v])=><label key={t}>{taskNames[t]}<select value={v} onChange={e=>setTasks({...tasks,[t]:e.target.value})}>{settings.models.map(m=><option key={m.id} value={m.id} disabled={!m.available&&v!==m.id}>{m.name}{m.available?"":"（不可用）"}</option>)}</select></label>)}</div>
     <div className="budget"><label>每日云端预算（美元）<input required type="number" min="0" max="1000000" step="any" value={limit} onChange={e=>setLimit(e.target.value)}/></label><p>今日估算占用 <b>${settings.spent.toFixed(6)}</b><small>按北京时间重置，云端不可用时回退至本地 Qwen。</small></p></div>
     {settings.paused&&<p role="status" className="notice">今日预算已用尽，云端调用已暂停。</p>}<button className="primary" disabled={busy}>保存设置</button></form></section>
-    <section><div className="usageHead"><h2>模型用量</h2><input aria-label="用量日期" type="date" value={day||usage?.day||""} onChange={e=>setDay(e.target.value)}/></div>
+    <Vault/><section><div className="usageHead"><h2>模型用量</h2><input aria-label="用量日期" type="date" value={day||usage?.day||""} onChange={e=>setDay(e.target.value)}/></div>
     {usage?.models.length?<div className="scroll"><table><thead><tr>{["模型","调用","输入 tokens","输出 tokens","估算美元"].map(h=><th key={h}>{h}</th>)}</tr></thead>
     <tbody>{usage.models.map(m=><tr key={m.model}><td>{m.model}</td><td>{m.calls}</td><td>{m.input}</td><td>{m.output}</td><td>{m.cost.toFixed(6)}</td></tr>)}</tbody></table></div>:<p>所选日期暂无调用记录。</p>}</section></>:<p>正在读取设置…</p>}
     {msg&&<div className="toast" role="status">{msg}<button onClick={()=>setMsg("")}>关闭</button></div>}</main></>
 }
-createRoot(document.getElementById("root")!).render(<App/>);
+createRoot(document.getElementById("root")!).render(location.pathname.startsWith("/train")?<Training/>:<App/>);

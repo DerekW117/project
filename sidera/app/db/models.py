@@ -141,3 +141,13 @@ class ResearchNote(Row, table=True):
     content: str
     symbols: list[str] = Field(default_factory=list, sa_column=Column(JSON, nullable=False))
     created_at: datetime
+
+
+class TrainingScore(SQLModel, table=True):
+    __tablename__: ClassVar[str] = "training_score"
+    news_item_id: int = Field(primary_key=True, foreign_key="news_item.id")
+    importance: int
+    confidence: float
+    impact: str
+    model: str
+    scored_at: datetime

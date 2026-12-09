@@ -59,6 +59,9 @@ class Gateway:
             primary = exact or value(db, "task."+task, CONFIG["tasks"].get(task))
         if not exact and task in CONFIG.get("task_guidance", {}):
             prompt = CONFIG["task_guidance"][task] + "\n\n" + prompt
+        if task == "news_score" and not exact:
+            from app.training.scoring import examples
+            prompt += "\n近期人工标注示例（参考理由）\n" + examples(self.engine)
         providers = [primary]
         if not exact and primary != CONFIG["fallback"]:
             providers.append(CONFIG["fallback"])
