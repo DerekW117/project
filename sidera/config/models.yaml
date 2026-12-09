@@ -1,0 +1,42 @@
+tasks:
+  news_score: deepseek
+  impact: deepseek
+  digest: deepseek
+  chat: deepseek
+fallback: qwen
+providers:
+  deepseek:
+    label: DeepSeek Flash
+    model: deepseek-flash
+    base: https://api.deepseek.com/v1
+    input_rate: 0.30
+    output_rate: 1.20
+    pricing: https://api-docs.deepseek.com/quick_start/pricing/
+  gemini:
+    label: Gemini
+    model: gemini-2.5-flash-lite
+    base: https://generativelanguage.googleapis.com/v1beta/openai/
+    input_rate: 0.10
+    output_rate: 0.40
+    pricing: https://ai.google.dev/gemini-api/docs/pricing
+  minimax:
+    label: MiniMax
+    model: MiniMax-M2.7
+    base: https://api.minimax.io/v1
+    input_rate: 0.375
+    output_rate: 1.20
+    pricing: https://platform.minimax.io/subscribe/token-plan
+  openai:
+    label: ChatGPT · OpenAI API
+    model: gpt-4.1-mini-2025-04-14
+    base: https://api.openai.com/v1
+    input_rate: 0.40
+    output_rate: 1.60
+    pricing: https://developers.openai.com/api/docs/pricing/
+  qwen:
+    label: 本地 Qwen
+    model: qwen-local
+    input_rate: 0
+    output_rate: 0
+task_guidance:
+  news_score: 新西兰联储官员解释既有利率政策、一般性通胀评论及条件性会议纪要不进入重点 Top 10。正式利率决定可作为低优先级候选。

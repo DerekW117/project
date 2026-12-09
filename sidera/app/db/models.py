@@ -116,6 +116,7 @@ class Feedback(Row, table=True):
 
 
 class LLMCall(Row, table=True):
+    billing_state: str = "estimated"
     __tablename__: ClassVar[str] = "llm_call"
     task: str
     model: str

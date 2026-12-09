@@ -85,3 +85,13 @@ sudo pmset repeat wakeorpoweron MTWRFSU 03:20:00
 ```sh
 .venv/bin/python -m app.import_legacy data/browser.json --events ../sidera-agent/sites/market-desk/events-20261202.json
 ```
+
+## P2 模型设置
+
+在 sidera/ 安装 requirements.txt。在 frontend/ 使用 Node 24 和 pnpm 11.25 运行 `pnpm install --frozen-lockfile`、`pnpm run build`，启动后打开 http://127.0.0.1:8765/settings/ 。Mac 上需要已登录且已解锁的 macOS 钥匙串。首次保存云端密钥时将生成 Fernet 主密钥，存在登录钥匙串的 Sidera Backend 条目。数据库备份的解密需要原主密钥。
+
+四项任务默认 DeepSeek Flash。测试连接只请求选定模型，正常任务在超时后重试一次，云端不可用时回退本地 Qwen。已有 llama.cpp 和 GGUF 从旧项目读取，可用 SIDERA_QWEN_HOME 指定 .local 目录。模型配置和每百万 token 美元费率在 config/models.yaml。费用是按标准费率估算的预算占用，可能高于有缓存、折扣或免费额度的服务商账单。
+
+预算按北京时间换日。云端请求前在 SQLite 写事务中预留该次额度，完成后按返回的用量结算。超时、响应丢失和异常退出时保留未核实的预留，避免重试透支；本地调用费用为零。GET /api/usage?day=YYYY-MM-DD 可按日期查询。P6a 尚未启用。
+
+在本机用户级服务中，data/qwen/ 可存放已有 llama.cpp 和 GGUF 的本地副本。此目录优先于旧站的 Documents 路径，避免登录任务对 Documents 的访问差异；它随 data/ 排除在 Git 之外。
