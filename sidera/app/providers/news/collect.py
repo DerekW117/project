@@ -3,11 +3,12 @@ import asyncio
 import time
 from datetime import UTC, datetime
 
+import yaml
 import httpx
 from sqlalchemy.dialects.sqlite import insert
 from sqlmodel import Session, select
 
-from app.db.connection import database_path, engine_for
+from app.db.connection import ROOT, database_path, engine_for
 from app.db.models import NewsItem, Source, SourceHealth
 from app.providers.market.calendar import report_start
 from app.providers.news.common import sources
@@ -30,9 +31,14 @@ async def collect(engine, start, end, search=None):
     registry = sources()
     async with httpx.AsyncClient(timeout=15, follow_redirects=True, headers={"User-Agent": "Mozilla/5.0 (compatible; Sidera/1.0)"}) as client:
         jobs = list(requests_for(client, registry, start))
+        from app.providers.news.discovery import discover, search_feed
+        topics = yaml.safe_load((ROOT / "config/discovery.yaml").read_text())
         if search:
-            from app.providers.news.discovery import discover
-            jobs.extend((name, "google", discover(client, name, cfg, search)) for name, cfg in registry.items())
+            topics["手动搜索"] = search
+        for topic, query in topics.items():
+            entries = asyncio.create_task(search_feed(client, query))
+            jobs.extend((name, "google/" + topic, discover(client, name, cfg, entries, start))
+                        for name, cfg in registry.items())
         batches = await asyncio.gather(*(measure(n, c, req, start, end) for n, c, req in jobs))
     now = datetime.now(UTC)
     counts = {}

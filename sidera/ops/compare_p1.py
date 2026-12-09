@@ -16,6 +16,7 @@ NODE_CHECK = """
 const end = Date.parse(process.argv[2]), start = reportStart(end, false);
 const jobs = [
   ...mediaJobs(start, end),
+  ...DISCOVERY.map(([topic,q])=>['news','google/'+topic,()=>feedNews([topic,searchFeed(q)],start,end)]),
   ...FEEDS.map(f => ['news', f[0], () => feedNews(f, start, end)]),
   ...['us-stock-channel', 'global-channel'].map(c =>
     ['news', c, () => chineseNews(start, end, c, end-start>DAY ? 30 : 12)])
@@ -46,6 +47,7 @@ async def compare(directory):
     with sqlite3.connect(db) as conn:
         new = {url for url, in conn.execute("SELECT DISTINCT url FROM news_item")}
     print({"end":cutoff, "legacy":len(old), "backend":len(new), "missing":len(old-new),
+           "legacy_topic_urls":sum(len(r["urls"]) for r in reports if r["name"].startswith("google/")),
            "legacy_errors":{r["name"]:r["error"] for r in reports if "error" in r}})
     return bool(old) and len(new) >= len(old)
 

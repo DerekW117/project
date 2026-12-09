@@ -1,5 +1,5 @@
 """Google discovers links. Only publisher pages with original timestamps qualify."""
-from datetime import datetime
+from datetime import UTC, datetime
 from html.parser import HTMLParser
 
 import feedparser
@@ -18,12 +18,23 @@ class ArticleMetadata(HTMLParser):
             self.values[data.get("property") or data.get("name")] = data.get("content")
 
 
-async def discover(client, name, cfg, query):
-    domain = cfg["domain"]
-    feed = await read(client, "https://news.google.com/rss/search", q=f"({query}) site:{domain}",
+async def search_feed(client, query):
+    feed = await read(client, "https://news.google.com/rss/search", q=query,
                       hl="zh-CN", gl="CN", ceid="CN:zh-Hans")
+    parsed = feedparser.parse(feed.content)
+    if parsed.bozo and not parsed.entries:
+        raise ValueError("Google RSS 无法解析")
+    return parsed.entries
+
+
+async def discover(client, name, cfg, entries_task, start):
+    domain = cfg["domain"]
     rows = []
-    for entry in feedparser.parse(feed.content).entries:
+    for entry in await entries_task:
+        # Old index entries need no network request. Admission still requires publisher metadata.
+        stamp = entry.get("published_parsed")
+        if start and stamp and datetime(*stamp[:6], tzinfo=UTC) < start:
+            continue
         url = entry.get("link", "")
         if not allowed(entry.get("source", {}).get("href", ""), domain):
             continue
