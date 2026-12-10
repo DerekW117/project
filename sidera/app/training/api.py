@@ -11,6 +11,7 @@ from sqlmodel import Session, select
 from app.db.models import Feedback, NewsItem, Source, TrainingScore
 from app.providers.llm.api import local_request
 from app.providers.llm.storage import BJ, today
+from .milestone import TARGET
 from .scoring import queue
 from .voice import MAX_BYTES, transcribe
 
@@ -22,6 +23,7 @@ class Label(BaseModel):
     label: Literal["有用", "没用", "应该排更前"]
     rating: int = Field(ge=1, le=5)
     impact_correct: bool | None = None
+    voice_reason: bool | None = None
     transcript: str = Field(default="", max_length=4000)
 
 
@@ -52,9 +54,25 @@ def submit(request: Request, label: Label):
 def stats(request: Request):
     with Session(request.app.state.engine) as db:
         start = datetime.combine(today(), time.min, BJ)
-        count = select(func.count(Feedback.id))
-        total = db.exec(count).one()
-        return dict(today=db.exec(count.where(Feedback.created_at >= start)).one(), total=total, remaining=max(0,300-total))
+        count = func.count(Feedback.id)
+        counts = {name: 0 for name in ("有用", "没用", "应该排更前")}
+        has_reason = func.length(func.trim(Feedback.transcript, " \t\r\n　")) > 0
+        groups = db.exec(select(
+            Feedback.label, count, count.filter(Feedback.created_at >= start),
+            count.filter(has_reason), count.filter(has_reason, Feedback.voice_reason.is_(True)),
+            count.filter(has_reason, Feedback.voice_reason.is_(None)),
+        ).group_by(Feedback.label))
+        total = daily = reasons = voice = unknown = 0
+        for name, n, day_count, reason_count, voice_count, unknown_count in groups:
+            counts[name] = n
+            total += n
+            daily += day_count
+            reasons += reason_count
+            voice += voice_count
+            unknown += unknown_count
+        return dict(today=daily, total=total, remaining=max(0, TARGET-total), ready=total >= TARGET,
+                    counts=counts, reasons=reasons, voice=voice, unknown_origin=unknown,
+                    need_negative=counts["没用"] * 4 < total, need_reason=reasons * 100 < total * 15)
 
 
 @router.get("/export")

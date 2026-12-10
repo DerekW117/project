@@ -110,6 +110,7 @@ class Feedback(Row, table=True):
     label: str
     rating: int | None = None
     impact_correct: bool | None = None
+    voice_reason: bool | None = None
     audio_path: str | None = None
     transcript: str | None = None
     created_at: datetime

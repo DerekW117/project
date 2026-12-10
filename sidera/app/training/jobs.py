@@ -12,6 +12,7 @@ from app.providers.llm.storage import BJ, save, value
 from app.providers.news.collect import collect, store_batches, measure
 from app.providers.news.common import sources
 from app.providers.news.wallstreet import lives
+from .milestone import notify_ready
 from .scoring import score_batch
 
 
@@ -79,6 +80,7 @@ def schedule(engine, gateway):
     for name, fn, args, minutes, delay in [
         ("collect", poll, [engine], 12, 3), ("wallstreet_backfill", backfill, [engine], 60, 12),
         ("training_scores", score_batch, [engine, gateway], 1, 2),
+        ("training_milestone", notify_ready, [engine], 1, 5),
         ("weekly_review", weekly, [engine, gateway], 60, 15),
     ]:
         scheduler.add_job(fn, "interval", id=name, args=args, minutes=minutes,

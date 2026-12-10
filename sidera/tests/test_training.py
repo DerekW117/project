@@ -44,7 +44,8 @@ def test_feedback_mixing_export_and_examples(client, monkeypatch):
     label = dict(news_item_id=queue[0]["id"], label="有用", rating=5, impact_correct=True, transcript="供应变化值得关注")
     for _ in range(2):
         assert client.post("/api/train/label", headers=HEADERS, json=label).is_success
-    assert client.get("/api/train/stats").json() == {"today":1,"total":1,"remaining":299}
+    stats = client.get("/api/train/stats").json()
+    assert (stats["today"], stats["total"], stats["remaining"], stats["reasons"]) == (1, 1, 299, 1)
     row, = client.get("/api/train/export").json()
     assert row["event_id"] is None and row["transcript"] == label["transcript"] and row["prediction"]["importance"] == 5
     assert len(client.get("/api/train/queue").json()) == 3
@@ -78,3 +79,33 @@ def test_weekly_and_safe_writes(client, tmp_path, monkeypatch):
     (tmp_path/"Sidera/跳转").symlink_to(tmp_path)
     with pytest.raises(ValueError):
         publish(tmp_path,"跳转/错误.md","内容")
+
+
+def test_milestone_and_balance(client, monkeypatch):
+    from app.training import milestone
+    engine = app.state.engine
+    calls = []
+    async def accepted():
+        calls.append(True)
+    monkeypatch.setattr(milestone, "send_reminder", accepted)
+    def stats():
+        return client.get("/api/train/stats").json()
+    assert not stats()["need_reason"] and not stats()["need_negative"]
+    with Session(engine) as db, db.begin():
+        for i in range(299):
+            db.add(Feedback(news_item_id=1,label="没用" if i<75 else "有用",rating=2,
+                            transcript="理由" if i<45 else "",voice_reason=i<30,created_at=datetime.now(UTC)))
+    asyncio.run(milestone.notify_ready(engine))
+    assert not calls and not stats()["ready"]
+    payload = dict(news_item_id=2,label="应该排更前",rating=4,transcript="   ",voice_reason=False)
+    client.post("/api/train/label",headers=HEADERS,json=payload).raise_for_status()
+    data=stats()
+    assert data["ready"] and data["counts"]=={"有用":224,"没用":75,"应该排更前":1}
+    assert (data["voice"], data["reasons"]) == (30,45)
+    assert not data["need_negative"] and not data["need_reason"]
+    for _ in range(2):
+        asyncio.run(milestone.notify_ready(engine))
+    assert calls==[True]
+    payload["news_item_id"]=3
+    client.post("/api/train/label",headers=HEADERS,json=payload).raise_for_status()
+    assert stats()["need_negative"] and stats()["need_reason"]
