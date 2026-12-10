@@ -51,7 +51,7 @@ def store_batches(engine, registry, batches):
     with Session(engine) as session, session.begin():
         for name, cfg in registry.items():
             attrs = dict(name=name, url=cfg["url"], language=cfg["language"], kind=cfg["adapter"],
-                         origin="转载" if cfg["adapter"] == "tradingview" else "首发", format="快讯", enabled=True)
+                         origin=cfg.get("origin", "转载" if cfg["adapter"] == "tradingview" else "首发"), format="快讯", enabled=True)
             session.exec(insert(Source).values(**attrs).on_conflict_do_update(index_elements=["name"], set_=attrs))
         ids = {s.name: s.id for s in session.exec(select(Source))}
         cls_urls = {}

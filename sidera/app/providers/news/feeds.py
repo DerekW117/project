@@ -1,9 +1,9 @@
-from . import cls, jin10, tradingview, wallstreet
+from . import cls, jin10, tradingview, wallstreet, zaobao
 from .common import rss
 
 
 def requests_for(client, registry, since):
-    adapters = {"rss": rss, "wallstreet": rss, "jin10": jin10.fetch, "cls": cls.fetch}
+    adapters = {"zaobao": zaobao.fetch, "rss": rss, "wallstreet": rss, "jin10": jin10.fetch, "cls": cls.fetch}
     for name, cfg in registry.items():
         kind = cfg["adapter"]
         if kind == "tradingview":

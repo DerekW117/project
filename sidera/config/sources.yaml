@@ -42,3 +42,14 @@ TradingView:
   url: https://news-headlines.tradingview.com/headlines/?locale=en&client=web&provider=reuters
   language: en
   provider: reuters
+英为财情:
+  adapter: rss
+  domain: cn.investing.com
+  url: https://cn.investing.com/rss/news.rss
+  language: zh
+  origin: 原创及转载
+联合早报:
+  adapter: zaobao
+  domain: zaobao.com.sg
+  url: https://www.zaobao.com.sg/finance
+  language: zh
