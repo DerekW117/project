@@ -8,6 +8,7 @@ PANews:
   adapter: wallstreet
   domain: wallstreetcn.com
   url: https://dedicated.wallstreetcn.com/rss.xml
+  channels: [us-stock-channel, global-channel, a-stock-channel]
   lives: https://api-one-wscn.awtmt.com/apiv1/content/lives
   language: zh
 Benzinga:

@@ -85,7 +85,7 @@ def test_milestone_and_balance(client, monkeypatch):
     from app.training import milestone
     engine = app.state.engine
     calls = []
-    async def accepted():
+    async def accepted(view):
         calls.append(True)
     monkeypatch.setattr(milestone, "send_reminder", accepted)
     def stats():
@@ -93,7 +93,11 @@ def test_milestone_and_balance(client, monkeypatch):
     assert not stats()["need_reason"] and not stats()["need_negative"]
     with Session(engine) as db, db.begin():
         for i in range(299):
-            db.add(Feedback(news_item_id=1,label="没用" if i<75 else "有用",rating=2,
+            item = NewsItem(source_id=1,title="样本",url=f"https://www.cls.cn/sample/{i}",language="zh",
+                            published_at=datetime.now(UTC),fetched_at=datetime.now(UTC))
+            db.add(item)
+            db.flush()
+            db.add(Feedback(news_item_id=item.id,label="没用" if i<75 else "有用",rating=2,
                             transcript="理由" if i<45 else "",voice_reason=i<30,created_at=datetime.now(UTC)))
     asyncio.run(milestone.notify_ready(engine))
     assert not calls and not stats()["ready"]
@@ -109,3 +113,33 @@ def test_milestone_and_balance(client, monkeypatch):
     payload["news_item_id"]=3
     client.post("/api/train/label",headers=HEADERS,json=payload).raise_for_status()
     assert stats()["need_negative"] and stats()["need_reason"]
+
+
+def test_perspectives_are_independent(client, monkeypatch):
+    from app.markets import classify
+    assert classify("上交所与港交所发布新规") == ["A股", "港股"]
+    assert classify("美联储公布决定") == ["美股"]
+    assert classify("海外地震") == ["全球"]
+    with Session(app.state.engine) as db, db.begin():
+        item = db.get(NewsItem, 1)
+        item.markets = ["港股"]
+        db.add(item)
+    batch = client.get("/api/train/queue?mixed=true").json()
+    assert next(x for x in batch if x["id"] == 1)["perspective"] == "中国市场"
+    for view, tag in [("美股","没用"), ("中国市场","有用")]:
+        args = dict(news_item_id=1,perspective=view,label=tag,rating=3,transcript=view+"专属样本")
+        for _ in range(2):
+            client.post("/api/train/label",headers=HEADERS,json=args).raise_for_status()
+        stats = client.get("/api/train/stats",params={"perspective":view}).json()
+        assert stats["total"] == stats["counts"][tag] == 1
+        row, = client.get("/api/train/export",params={"perspective":view}).json()
+        assert row["label"] == tag and row["perspective"] == view
+    assert 1 not in [x["id"] for x in client.get("/api/train/queue?mixed=true").json()]
+    async def respond(provider,prompt,task,limit):
+        assert "中国市场专属样本" in prompt and "美股专属样本" not in prompt
+        assert "中国人民银行" in prompt and "非美国央行" not in prompt
+        return {"text":json.dumps([dict(id=i,importance=4,confidence=.9,impact="测试") for i in (2,3,4)]),"model":"测试"}
+    monkeypatch.setattr(app.state.gateway,"attempt",respond)
+    asyncio.run(score_batch(app.state.engine, app.state.gateway, "中国市场"))
+    with Session(app.state.engine) as db:
+        assert {s.perspective for s in db.exec(select(TrainingScore))} == {"中国市场"}

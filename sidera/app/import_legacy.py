@@ -7,6 +7,7 @@ from pathlib import Path
 from sqlmodel import Session, select
 
 from app.db.connection import database_path, engine_for
+from app.markets import classify
 from app.db.models import Digest, DigestItem, EventCluster, NewsItem, ResearchNote, Source, Watchlist
 from app.providers.market.calendar import report_start
 from app.providers.news.common import allowed, sources
@@ -50,7 +51,7 @@ def import_records(db, browser, examples):
             db.flush()
         item = db.exec(select(NewsItem).where(NewsItem.url == url, NewsItem.source_id == source.id)).first()
         if item is None:
-            item = NewsItem(source_id=source.id, title=n["title"], url=url, published_at=datetime.fromisoformat(n["time"]),
+            item = NewsItem(source_id=source.id, title=n["title"], markets=classify(n["title"],n.get("summary") or ""), url=url, published_at=datetime.fromisoformat(n["time"]),
                             fetched_at=now, summary=n.get("summary") or "", language=source.language)
             db.add(item)
             db.flush()

@@ -9,6 +9,7 @@ from sqlalchemy.dialects.sqlite import insert
 from sqlmodel import Session, select
 
 from app.db.connection import ROOT, database_path, engine_for
+from app.markets import classify
 from app.db.models import NewsItem, Source, SourceHealth
 from app.providers.market.calendar import report_start
 from app.providers.news.common import sources
@@ -57,10 +58,10 @@ def store_batches(engine, registry, batches):
                                      count=len(stories), elapsed_ms=elapsed, error=error))
             counts[f"{name}/{channel}"] = error or len(stories)
             for s in stories:
-                row = dict(source_id=ids[s.publisher], url=s.url, title=s.title, summary=s.summary, published_at=s.time,
+                row = dict(source_id=ids[s.publisher], url=s.url, title=s.title, summary=s.summary, markets=classify(s.title,s.summary,channel), published_at=s.time,
                            fetched_at=now, language=s.language or registry[s.publisher]["language"], symbols=[])
                 session.exec(insert(NewsItem).values(**row).on_conflict_do_update(
-                    index_elements=["source_id", "url"], set_={k:row[k] for k in ("title","summary","published_at","language")}))
+                    index_elements=["source_id", "url"], set_={k:row[k] for k in ("title","summary","published_at","language","markets") if k != "markets" or row[k] != ["全球"]}))
     return counts
 
 

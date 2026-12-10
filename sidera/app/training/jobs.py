@@ -27,7 +27,7 @@ async def backfill(engine):
     now = datetime.now(UTC)
     floor = now - timedelta(weeks=3)
     async with httpx.AsyncClient(timeout=20, follow_redirects=True) as client:
-        for channel in ("us-stock-channel", "global-channel"):
+        for channel in registry[name]["channels"]:
             key = "backfill." + channel
             with Session(engine) as db:
                 end = datetime.fromisoformat(value(db, key, now.isoformat()))
@@ -60,11 +60,11 @@ async def weekly(engine, gateway):
             day = row.created_at.astimezone(BJ).date()
             week = (day - timedelta(days=day.weekday())).isoformat()
             if not value(db, "weekly." + week, ""):
-                weeks.setdefault(week, []).append([title, row.rating, row.label, row.transcript[:800]])
+                weeks.setdefault(week, []).append([row.perspective, title, row.rating, row.label, row.transcript[:800]])
     for week, notes in weeks.items():
         parts = []
         for offset in range(0, len(notes), 16):
-            result = await gateway.run("digest", "根据以下标注理由用中文归纳可供用户审核的评分标准修改建议，说明依据。\n"
+            result = await gateway.run("digest", "分美股和中国市场两个视角，根据以下标注理由用中文归纳可供用户审核的评分标准修改建议，说明依据。\n"
                                        + json.dumps(notes[offset:offset+16], ensure_ascii=False))
             parts.append(result["text"])
         publish(prefs["path"], f"训练/{week}.md", f"# {week} 起一周的训练反馈\n\n"
@@ -79,8 +79,10 @@ def schedule(engine, gateway):
     now = datetime.now(UTC)
     for name, fn, args, minutes, delay in [
         ("collect", poll, [engine], 12, 3), ("wallstreet_backfill", backfill, [engine], 60, 12),
-        ("training_scores", score_batch, [engine, gateway], 1, 2),
-        ("training_milestone", notify_ready, [engine], 1, 5),
+        ("training_scores_us", score_batch, [engine, gateway, "美股"], 1, 2),
+        ("training_scores_cn", score_batch, [engine, gateway, "中国市场"], 1, 30),
+        ("training_milestone", notify_ready, [engine, "美股"], 1, 5),
+        ("training_milestone_cn", notify_ready, [engine, "中国市场"], 1, 8),
         ("weekly_review", weekly, [engine, gateway], 60, 15),
     ]:
         scheduler.add_job(fn, "interval", id=name, args=args, minutes=minutes,

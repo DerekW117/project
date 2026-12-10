@@ -49,6 +49,7 @@ class NewsItem(Row, table=True):
     summary: str = ""
     language: str
     symbols: list[str] = Field(default_factory=list, sa_column=Column(JSON, nullable=False))
+    markets: list[str] = Field(default_factory=lambda:["全球"], sa_column=Column(JSON, nullable=False))
     embedding: bytes | None = None
     cluster_id: int | None = Field(default=None, foreign_key="event_cluster.id")
 
@@ -104,7 +105,9 @@ class CalendarEvent(Row, table=True):
 
 
 class Feedback(Row, table=True):
-    __table_args__ = (CheckConstraint("event_id IS NOT NULL OR news_item_id IS NOT NULL", name="feedback_target"),)
+    __table_args__ = (CheckConstraint("event_id IS NOT NULL OR news_item_id IS NOT NULL", name="feedback_target"),
+                      UniqueConstraint("news_item_id","perspective"),)
+    perspective: str = "美股"
     event_id: int | None = Field(default=None, foreign_key="event_cluster.id")
     news_item_id: int | None = Field(default=None, foreign_key="news_item.id")
     label: str
@@ -147,6 +150,7 @@ class ResearchNote(Row, table=True):
 class TrainingScore(SQLModel, table=True):
     __tablename__: ClassVar[str] = "training_score"
     news_item_id: int = Field(primary_key=True, foreign_key="news_item.id")
+    perspective: str = Field(default="美股", primary_key=True)
     importance: int
     confidence: float
     impact: str

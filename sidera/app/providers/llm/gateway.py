@@ -54,14 +54,15 @@ class Gateway:
         finally:
             finish(self.engine, call_id, round(1000*(time.monotonic()-tick)), success, state, counts, cfg)
 
-    async def run(self, task, prompt, exact=None):
+    async def run(self, task, prompt, exact=None, perspective="美股"):
         with Session(self.engine) as db:
             primary = exact or value(db, "task."+task, CONFIG["tasks"].get(task))
         if not exact and task in CONFIG.get("task_guidance", {}):
-            prompt = CONFIG["task_guidance"][task] + "\n\n" + prompt
+            guidance_key = "news_score_cn" if task == "news_score" and perspective == "中国市场" else task
+            prompt = CONFIG["task_guidance"][guidance_key] + "\n\n" + prompt
         if task == "news_score" and not exact:
             from app.training.scoring import examples
-            prompt += "\n近期人工标注示例（参考理由）\n" + examples(self.engine)
+            prompt += "\n近期人工标注示例（参考理由）\n" + examples(self.engine, perspective)
         providers = [primary]
         if not exact and primary != CONFIG["fallback"]:
             providers.append(CONFIG["fallback"])

@@ -2,29 +2,43 @@ import {useEffect,useRef,useState} from "react";
 import {api,message} from "./request";
 import {wav} from "./voice";
 
-type Item={id:number,title:string,source:string,published_at:string,summary:string,url:string,bucket:string,impact:string};
+type View="美股"|"中国市场";
+const views:View[]=["美股","中国市场"];
+type Item={markets:string[],perspective:View,options:Partial<Record<View,{impact:string,importance:number|null}>>,id:number,title:string,source:string,published_at:string,summary:string,url:string,bucket:string,impact:string};
 type Stats={today:number,total:number,remaining:number,ready:boolean,counts:Record<string,number>,reasons:number,voice:number,unknown_origin:number,need_negative:boolean,need_reason:boolean};
 const labels=["有用","没用","应该排更前"];
 const impacts=["正确","错误","无判断"];
 export function Training(){
- const [items,setItems]=useState<Item[]>([]),[stats,setStats]=useState<Stats>(),[busy,setBusy]=useState(false);
+ const [items,setItems]=useState<Item[]>([]),[counts,setCounts]=useState<Partial<Record<View,Stats>>>({}),[busy,setBusy]=useState(false);
  const [label,setLabel]=useState(""),[rating,setRating]=useState(0),[impact,setImpact]=useState("无判断");
  const [note,setNote]=useState(""),[status,setStatus]=useState(""),[voice,setVoice]=useState("");
  const [voiceReason,setVoiceReason]=useState(false);
  const held=useRef(false),rec=useRef<MediaRecorder|null>(null),timer=useRef(0),saving=useRef(false);
  const item=items[0];
+ const [manual,setManual]=useState<View|null>(null);
+ const view=manual||item?.perspective||"美股";
+ const stats=counts[view];
+ async function refreshStats(){
+   const [us,cn]=await Promise.all(views.map(v=>api<Stats>("train/stats?perspective="+encodeURIComponent(v))));
+   setCounts({"美股":us,"中国市场":cn});
+ }
  async function refresh(){
-   const [batch,count]=await Promise.all([api<Item[]>("train/queue"),api<Stats>("train/stats")]);
-   setItems(batch);setStats(count);
+   const [batch]=await Promise.all([api<Item[]>("train/queue?mixed=true"),refreshStats()]);
+   setItems(batch);
  }
  useEffect(()=>{refresh().catch(e=>setStatus(message(e)));return ()=>stop()},[]);
- async function submit(){
+ async function submit(otherView=false){
    if(!item || !label || !rating || saving.current || voice)return;
    saving.current=true;setBusy(true);
    try{
-     await api("train/label","POST",{news_item_id:item.id,label,rating,impact_correct:impact==="无判断"?null:impact==="正确",transcript:note,voice_reason:voiceReason&&!!note.trim()});
-     setItems(items.slice(1));setLabel("");setRating(0);setImpact("无判断");setNote("");setVoiceReason(false);setStatus("");
-     if(items.length===1)await refresh();else setStats(await api<Stats>("train/stats"));
+     await api("train/label","POST",{news_item_id:item.id,perspective:view,label,rating,impact_correct:impact==="无判断"?null:impact==="正确",transcript:note,voice_reason:voiceReason&&!!note.trim()});
+     const other=views.find(v=>v!==view && item.options[v]);
+     if(otherView && other){
+       const options={...item.options};delete options[view];
+       setItems([{...item,perspective:other,options},...items.slice(1)]);
+     }else setItems(items.slice(1));
+     setManual(null);setLabel("");setRating(0);setImpact("无判断");setNote("");setVoiceReason(false);setStatus("");
+     if(items.length===1 && !(otherView && other))await refresh();else await refreshStats();
    }catch(e){setStatus(message(e))}finally{saving.current=false;setBusy(false)}
  }
  function stop(){
@@ -72,22 +86,23 @@ export function Training(){
    return <fieldset><legend>{title}</legend>{values.map((s,i)=><button key={s} aria-pressed={selected===s} onClick={()=>onSelect(s)}>{s} <kbd>{keys[i]}</kbd></button>)}</fieldset>
  }
  return <><header>◇ Sidera <a href="/settings/">设置</a></header><main><h1>训练工作台</h1>
- {stats?.ready&&<p className="ready" role="status">已可开始 P6b 排序模型训练</p>}
- <p>{stats&&`今日已标 ${stats.today} · 累计 ${stats.total} · 距 300 条还差 ${stats.remaining} 条`}　<a href="/api/train/export" download="sidera-labels.json">导出标注</a></p>
- {stats&&<section aria-label="标注均衡度"><h2>标注均衡度</h2>
+ {views.map(v=>{const count=counts[v];return count&&<div key={v}><strong>{v}</strong> · 今日已标 {count.today} · 累计 {count.total} · 距 300 条还差 {count.remaining} 条　<a href={"/api/train/export?perspective="+encodeURIComponent(v)} download={"标注-"+v+".json"}>导出{v}标注</a>{count.ready&&<p className="ready" role="status">{v} · 已可开始 P6b 排序模型训练</p>}</div>})}
+ {stats&&<section aria-label="标注均衡度"><h2>{view}标注均衡度</h2>
  <p>{labels.map(s=>s+" "+stats.counts[s]+" 条").join("　·　")}</p>
  <p>带理由 {stats.reasons} 条，其中已确认语音 {stats.voice} 条{stats.unknown_origin>0&&`（另有 ${stats.unknown_origin} 条旧理由未记录输入方式）`}</p>
  {stats.need_negative&&<p className="notice">「没用」不足 25%，遇到无用新闻时请标为「没用」。</p>}
  {stats.need_reason&&<p className="notice">带理由的标注不足 15%，可以录音或写一句判断依据。</p>}</section>}
- {item?<section><small>{item.source} · {new Date(item.published_at).toLocaleString()} · {item.bucket}</small>
+ {item?<section><small>{item.source} · {new Date(item.published_at).toLocaleString()} · {item.markets.join("、")}</small>
  <h2><a href={item.url} target="_blank" rel="noreferrer">{item.title}</a></h2>{item.summary!==item.title&&<p>{item.summary}</p>}
- <p>模型影响判断 · {item.impact||"暂无"}</p>
+ <fieldset disabled={busy||!!voice}><legend>标注视角</legend>{views.map(v=><button key={v} disabled={!item.options[v]} aria-pressed={v===view} onClick={()=>{if(v!==view){setManual(v);setLabel("");setRating(0);setImpact("无判断");setNote("");setVoiceReason(false)}}}>{v}{!item.options[v]&&"（已标）"}</button>)}</fieldset>
+ <p>模型评分 · {item.options[view]?.importance??"待评分"}　影响判断 · {item.options[view]?.impact||"暂无"}</p>
  {choices("选题判断",labels,["A","S","D"],label,setLabel)}
  {choices("重要性",["1","2","3","4","5"],["1","2","3","4","5"],String(rating),s=>setRating(Number(s)))}
  {choices("影响方向与星级",impacts,["Y","N","U"],impact,setImpact)}
  <label>理由<textarea value={note} maxLength={4000} onChange={e=>{setNote(e.target.value);if(!e.target.value.trim())setVoiceReason(false)}}/></label>
  <button onPointerDown={e=>{e.currentTarget.setPointerCapture(e.pointerId);void start()}} onPointerUp={stop} onPointerCancel={stop}>{voice||"按住录音 · V"}</button>
- <button className="primary" disabled={busy||!!voice||!rating||!label} onClick={submit}>保存并下一条 · Enter</button></section>
+ <button className="primary" disabled={busy||!!voice||!rating||!label} onClick={()=>submit()}>保存并下一条 · Enter</button>
+ {Object.keys(item.options).length===2&&<button disabled={busy||!!voice||!rating||!label} onClick={()=>submit(true)}>保存并标另一视角</button>}</section>
  :<section>暂无待标注新闻。 <button onClick={()=>refresh().catch(e=>setStatus(message(e)))}>刷新队列</button></section>}
  {status&&<p role="alert">{status}</p>}</main></>
 }

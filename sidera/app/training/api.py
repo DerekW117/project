@@ -12,7 +12,8 @@ from app.db.models import Feedback, NewsItem, Source, TrainingScore
 from app.providers.llm.api import local_request
 from app.providers.llm.storage import BJ, today
 from .milestone import TARGET
-from .scoring import queue
+from app.markets import View
+from .scoring import queue, mixed_queue
 from .voice import MAX_BYTES, transcribe
 
 router = APIRouter(prefix="/api/train", dependencies=[Depends(local_request)])
@@ -20,6 +21,7 @@ router = APIRouter(prefix="/api/train", dependencies=[Depends(local_request)])
 
 class Label(BaseModel):
     news_item_id: int
+    perspective: View = "美股"
     label: Literal["有用", "没用", "应该排更前"]
     rating: int = Field(ge=1, le=5)
     impact_correct: bool | None = None
@@ -28,9 +30,9 @@ class Label(BaseModel):
 
 
 @router.get("/queue")
-def get_queue(request: Request, limit: int = Query(20, ge=1, le=100)):
+def get_queue(request: Request, mixed: bool = False, perspective: View = "美股", limit: int = Query(20, ge=1, le=100)):
     with Session(request.app.state.engine) as db:
-        return queue(db, limit)
+        return mixed_queue(db, limit) if mixed else queue(db, limit, perspective)
 
 
 @router.post("/label")
@@ -40,7 +42,7 @@ def submit(request: Request, label: Label):
         item = db.get(NewsItem, label.news_item_id)
         if item is None:
             raise HTTPException(404, "候选新闻不存在")
-        row = db.exec(select(Feedback).where(Feedback.news_item_id == item.id)).first()
+        row = db.exec(select(Feedback).where(Feedback.news_item_id == item.id, Feedback.perspective == label.perspective)).first()
         if row is None:
             db.add(Feedback(**label.model_dump(), event_id=item.cluster_id, created_at=datetime.now(UTC)))
         else:
@@ -51,7 +53,7 @@ def submit(request: Request, label: Label):
 
 
 @router.get("/stats")
-def stats(request: Request):
+def stats(request: Request, perspective: View = "美股"):
     with Session(request.app.state.engine) as db:
         start = datetime.combine(today(), time.min, BJ)
         count = func.count(Feedback.id)
@@ -61,7 +63,7 @@ def stats(request: Request):
             Feedback.label, count, count.filter(Feedback.created_at >= start),
             count.filter(has_reason), count.filter(has_reason, Feedback.voice_reason.is_(True)),
             count.filter(has_reason, Feedback.voice_reason.is_(None)),
-        ).group_by(Feedback.label))
+        ).where(Feedback.perspective == perspective).group_by(Feedback.label))
         total = daily = reasons = voice = unknown = 0
         for name, n, day_count, reason_count, voice_count, unknown_count in groups:
             counts[name] = n
@@ -76,12 +78,13 @@ def stats(request: Request):
 
 
 @router.get("/export")
-def export(request: Request):
+def export(request: Request, perspective: View = "美股"):
     with Session(request.app.state.engine) as db:
         rows = db.exec(select(Feedback, NewsItem, Source.name, TrainingScore)
                        .join(NewsItem, Feedback.news_item_id == NewsItem.id).join(Source, NewsItem.source_id == Source.id)
-                       .outerjoin(TrainingScore, TrainingScore.news_item_id == NewsItem.id).order_by(Feedback.id))
-        return [dict(**f.model_dump(exclude={"audio_path"}), title=n.title, summary=n.summary, source=s, url=n.url,
+                       .outerjoin(TrainingScore, (TrainingScore.news_item_id == NewsItem.id) & (TrainingScore.perspective == Feedback.perspective))
+                       .where(Feedback.perspective == perspective).order_by(Feedback.id))
+        return [dict(**f.model_dump(exclude={"audio_path"}), title=n.title, markets=n.markets, summary=n.summary, source=s, url=n.url,
                      published_at=n.published_at, symbols=n.symbols, prediction=score.model_dump() if score else None)
                 for f,n,s,score in rows]
 
