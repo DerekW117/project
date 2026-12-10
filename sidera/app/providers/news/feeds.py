@@ -10,6 +10,9 @@ def requests_for(client, registry, since):
             yield name, kind, tradingview.fetch(client, name, cfg, registry)
         else:
             yield name, "rss" if kind == "wallstreet" else kind, adapters[kind](client, name, cfg)
+        if kind == "cls":
+            for subject, url in cfg.get("subjects", {}).items():
+                yield name, subject, cls.subject(client, name, cfg, url)
         if kind == "wallstreet":
             for channel in cfg["channels"]:
                 yield name, channel, wallstreet.lives(client, name, cfg, channel, since)

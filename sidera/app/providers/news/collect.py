@@ -13,6 +13,7 @@ from app.markets import classify
 from app.db.models import NewsItem, Source, SourceHealth
 from app.providers.market.calendar import report_start
 from app.providers.news.common import sources
+from app.providers.news.cls import article_id
 from app.providers.news.feeds import requests_for
 
 
@@ -53,15 +54,28 @@ def store_batches(engine, registry, batches):
                          origin="转载" if cfg["adapter"] == "tradingview" else "首发", format="快讯", enabled=True)
             session.exec(insert(Source).values(**attrs).on_conflict_do_update(index_elements=["name"], set_=attrs))
         ids = {s.name: s.id for s in session.exec(select(Source))}
+        cls_urls = {}
+        if "财联社" in ids:
+            for url in session.exec(select(NewsItem.url).where(NewsItem.source_id == ids["财联社"])):
+                if key := article_id(url):
+                    cls_urls.setdefault(key, url)
         for name, channel, stories, error, elapsed in batches:
             session.add(SourceHealth(source_id=ids[name], fetched_at=now, success=error is None,
                                      count=len(stories), elapsed_ms=elapsed, error=error))
             counts[f"{name}/{channel}"] = error or len(stories)
             for s in stories:
-                row = dict(source_id=ids[s.publisher], url=s.url, title=s.title, summary=s.summary, markets=classify(s.title,s.summary,channel), published_at=s.time,
+                url = s.url
+                if s.publisher == "财联社" and (key := article_id(url)):
+                    url = cls_urls.setdefault(key, url)
+                row = dict(source_id=ids[s.publisher], url=url, title=s.title, summary=s.summary, markets=classify(s.title,s.summary,channel), published_at=s.time,
                            fetched_at=now, language=s.language or registry[s.publisher]["language"], symbols=[])
+                updates = {k:row[k] for k in ("title","published_at","language")}
+                if row["summary"]:
+                    updates["summary"] = row["summary"]
+                if row["markets"] != ["全球"]:
+                    updates["markets"] = row["markets"]
                 session.exec(insert(NewsItem).values(**row).on_conflict_do_update(
-                    index_elements=["source_id", "url"], set_={k:row[k] for k in ("title","summary","published_at","language","markets") if k != "markets" or row[k] != ["全球"]}))
+                    index_elements=["source_id", "url"], set_=updates))
     return counts
 
 

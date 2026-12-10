@@ -24,6 +24,9 @@ Benzinga:
   language: zh
 财联社:
   adapter: cls
+  subjects:
+    A股公告速递: https://api3.cls.cn/share/subject/1555?os=web&sv=831
+    速读公告: https://api3.cls.cn/share/subject/8271?os=web&sv=831
   domain: cls.cn
   url: https://m.cls.cn/telegraph
   language: zh

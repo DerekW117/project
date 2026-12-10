@@ -14,6 +14,8 @@ RULES = {name: re.compile(pattern, re.I) for name, pattern in PATTERNS.items()}
 
 def classify(title, summary="", channel=""):
     found = [name for name, pattern in RULES.items() if pattern.search(title + " " + summary)]
+    if channel in {"A股公告速递", "速读公告"} and "A股" not in found:
+        found.append("A股")
     if not found:
         hint = {"a-stock-channel":"A股", "us-stock-channel":"美股", "hk-stock-channel":"港股"}.get(channel)
         return [hint or "全球"]

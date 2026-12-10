@@ -107,3 +107,5 @@ sudo pmset repeat wakeorpoweron MTWRFSU 03:20:00
 ```sh
 mkdir -p 项目 && ln -s "/Users/derek/.codex/worktrees/sidera-backend/project/sidera/docs" 项目/Sidera
 ```
+
+训练语音使用本机 whisper.cpp 的多语言 large-v3-turbo Q5_0 模型。部署时将校验过的 ggml-large-v3-turbo-q5_0.bin 放入 data/whisper/，SHA-256 为 394221709cd5ad1f40c46e6031ca61bce88931e6e088c188294c6d5a55ffa7e2；运行文件仍位于 data/whisper/build/bin/whisper-cli。录音转写后的文字可在提交标注前修改。
