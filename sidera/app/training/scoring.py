@@ -1,3 +1,4 @@
+import asyncio
 import json
 from datetime import UTC, datetime
 from itertools import zip_longest
@@ -16,12 +17,18 @@ class Judgment(BaseModel):
     impact: str = Field(max_length=200)
 
 
+EXAMPLE_LIMIT = 150
+
+
 def examples(engine, perspective="美股"):
+    """Every label of this desk, reasons first, so plain ticks also shape the score."""
+    has_reason = func.length(func.trim(func.coalesce(Feedback.transcript, ""))) > 0
     with Session(engine) as db:
         rows = db.exec(select(Feedback, NewsItem.title).join(NewsItem, Feedback.news_item_id == NewsItem.id)
-                       .where(Feedback.perspective == perspective, Feedback.transcript.is_not(None), Feedback.transcript != "")
-                       .order_by(Feedback.created_at.desc()).limit(8)).all()
-        return json.dumps([dict(title=t, rating=f.rating, label=f.label, reason=f.transcript[:400])
+                       .where(Feedback.perspective == perspective)
+                       .order_by(has_reason.desc(), Feedback.created_at.desc()).limit(EXAMPLE_LIMIT)).all()
+        return json.dumps([dict(title=t[:80], label=f.label, rating=f.rating,
+                                **({"reason": f.transcript.strip()[:200]} if (f.transcript or "").strip() else {}))
                            for f,t in rows], ensure_ascii=False)
 
 
@@ -38,7 +45,12 @@ async def score_batch(engine, gateway, perspective="美股"):
         seeds = db.exec(base.where(NewsItem.cluster_id.is_not(None)).order_by(NewsItem.id).limit(2)).all()
         if not recent:
             return
-        articles = {n.id: [n.title, n.summary[:350]] for n in recent + seeds}
+        items = recent + seeds
+    await score_items(engine, gateway, items, perspective)
+
+
+async def score_items(engine, gateway, items, perspective="美股"):
+    articles = {n.id: [n.title, n.summary[:350]] for n in items}
     remit = "美联储、重要科技政策、业绩和实质合作优先。" if perspective == "美股" else "优先评估 A 股和港股政策及公司基本面。"
     prompt = (remit + f"按{perspective}投研价值评估每条原稿，涵盖反例。纯股价表现低分。"
               "重要性 importance 为1至5，confidence 为0到1。impact 写对象、方向和星级，证据不足写空字符串。"
@@ -55,6 +67,39 @@ async def score_batch(engine, gateway, perspective="美股"):
                                    impact=j.impact, model=response["model"], scored_at=datetime.now(UTC)))
 
 
+async def rescore(engine, gateway, since, perspective="美股", size=8, workers=8, progress=print):
+    """Score again every unlabelled story published since `since` with the current labels."""
+    with Session(engine) as db:
+        items = db.exec(select(NewsItem).where(unlabelled(perspective), NewsItem.published_at >= since)
+                        .order_by(NewsItem.published_at.desc())).all()
+    chunks = [items[i:i+size] for i in range(0, len(items), size)]
+    gate = asyncio.Semaphore(workers)
+    done = failed = 0
+
+    async def one(chunk):
+        nonlocal done, failed
+        async with gate:
+            try:
+                await score_items(engine, gateway, chunk, perspective)
+            except Exception as exc:  # one bad batch must not stop the rest
+                failed += len(chunk)
+                progress(f"{perspective} 一批 {len(chunk)} 条失败：{type(exc).__name__} {exc}")
+            done += 1
+            if done % 25 == 0 or done == len(chunks):
+                progress(f"{perspective} {done}/{len(chunks)} 批")
+
+    await asyncio.gather(*(one(c) for c in chunks))
+    return dict(perspective=perspective, total=len(items), failed=failed)
+
+
+def low_cap(db, perspective, limit):
+    """Once 「没用」 is a quarter of the labels, show low scores only about one in ten."""
+    labels = dict(db.exec(select(Feedback.label, func.count()).where(Feedback.perspective == perspective)
+                          .group_by(Feedback.label)).all())
+    total = sum(labels.values())
+    return max(1, limit // 10) if total and labels.get("没用", 0) * 4 >= total else limit
+
+
 def queue(db, limit, perspective="美股"):
     base = select(NewsItem, Source.name, TrainingScore).join(Source, Source.id == NewsItem.source_id).outerjoin(
         TrainingScore, (NewsItem.id == TrainingScore.news_item_id) & (TrainingScore.perspective == perspective)).where(unlabelled(perspective))
@@ -64,9 +109,10 @@ def queue(db, limit, perspective="美股"):
         ("拿不准", (TrainingScore.confidence < .65) | (TrainingScore.importance == 3), True),
         ("待评分", TrainingScore.news_item_id.is_(None), True),
     ]
+    caps = {"低分": low_cap(db, perspective, limit)}
     lists = []
     for name, cond, strength in buckets:
-        items = db.exec(base.where(cond, strength).order_by(NewsItem.published_at.desc(), NewsItem.id).limit(limit)).all()
+        items = db.exec(base.where(cond, strength).order_by(NewsItem.published_at.desc(), NewsItem.id).limit(caps.get(name, limit))).all()
         lists.append([dict(id=n.id, markets=n.markets, preferred=preferred(n.markets), perspective=perspective, title=n.title, summary=n.summary, url=n.url, source=source, bucket=name,
                            published_at=n.published_at, impact=s.impact if s else "", model=s.model if s else None)
                       for n, source, s in items])

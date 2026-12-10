@@ -143,3 +143,45 @@ def test_perspectives_are_independent(client, monkeypatch):
     asyncio.run(score_batch(app.state.engine, app.state.gateway, "中国市场"))
     with Session(app.state.engine) as db:
         assert {s.perspective for s in db.exec(select(TrainingScore))} == {"中国市场"}
+
+
+def test_labels_reach_scoring_and_rescore_overwrites(client, monkeypatch):
+    from app.training.scoring import examples, rescore
+    engine = app.state.engine
+    with Session(engine) as db, db.begin():
+        db.add(Feedback(news_item_id=1, label="没用", rating=1, transcript="", created_at=datetime.now(UTC)))
+        db.add(Feedback(news_item_id=2, label="有用", rating=4, transcript="科技龙头", created_at=datetime.now(UTC)))
+        db.add(TrainingScore(news_item_id=3, perspective="美股", importance=5, confidence=.9, impact="旧", model="旧",
+                             scored_at=datetime.now(UTC)))
+    shown = json.loads(examples(engine))
+    assert [x["title"] for x in shown] == ["独立新闻1", "独立新闻0"] and "reason" not in shown[1]
+    prompts = []
+    async def respond(provider, prompt, task, limit):
+        prompts.append(prompt)
+        ids = json.loads(next(line for line in prompt.split("\n") if line.startswith("{")))
+        return {"text": json.dumps([dict(id=int(i), importance=1, confidence=.9, impact="") for i in ids]), "model": "新"}
+    monkeypatch.setattr(app.state.gateway, "attempt", respond)
+    result = asyncio.run(rescore(engine, app.state.gateway, datetime.now(UTC) - timedelta(hours=1), size=1, progress=lambda _: None))
+    assert result == dict(perspective="美股", total=2, failed=0)
+    assert all("独立新闻0" in p and "与「没用」同类" in p for p in prompts)
+    with Session(engine) as db:
+        scores = {s.news_item_id: s.model for s in db.exec(select(TrainingScore))}
+    assert scores == {3: "新", 4: "新"}
+
+
+def test_low_scores_thin_out_once_negatives_suffice(client):
+    engine = app.state.engine
+    with Session(engine) as db, db.begin():
+        for i in range(30):
+            item = NewsItem(source_id=1, title=f"低{i}", url=f"https://www.cls.cn/low/{i}", language="zh",
+                            published_at=datetime.now(UTC), fetched_at=datetime.now(UTC))
+            db.add(item)
+            db.flush()
+            db.add(TrainingScore(news_item_id=item.id, perspective="美股", importance=1, confidence=.9, impact="",
+                                 model="m", scored_at=datetime.now(UTC)))
+    def lows():
+        return sum(x["bucket"] == "低分" for x in client.get("/api/train/queue?limit=20").json())
+    assert lows() == 16  # the other four slots are unscored stories
+    client.post("/api/train/label", headers=HEADERS,
+                json=dict(news_item_id=1, label="没用", rating=1)).raise_for_status()
+    assert lows() == 2
