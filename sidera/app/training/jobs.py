@@ -13,6 +13,7 @@ from app.providers.news.collect import collect, store_batches, measure
 from app.providers.news.common import sources
 from app.providers.news.wallstreet import lives
 from .milestone import notify_ready
+from .selection import curate
 from .scoring import score_batch
 
 
@@ -83,6 +84,7 @@ def schedule(engine, gateway):
         ("training_scores_cn", score_batch, [engine, gateway, "中国市场"], 1, 30),
         ("training_milestone", notify_ready, [engine, "美股"], 1, 5),
         ("training_milestone_cn", notify_ready, [engine, "中国市场"], 1, 8),
+        ("training_shortlist", curate, [engine, gateway], 2, 20),
         ("weekly_review", weekly, [engine, gateway], 60, 15),
     ]:
         scheduler.add_job(fn, "interval", id=name, args=args, minutes=minutes,

@@ -100,9 +100,11 @@ def low_cap(db, perspective, limit):
     return max(1, limit // 10) if total and labels.get("没用", 0) * 4 >= total else limit
 
 
-def queue(db, limit, perspective="美股"):
+def queue(db, limit, perspective="美股", item_id=None):
     base = select(NewsItem, Source.name, TrainingScore).join(Source, Source.id == NewsItem.source_id).outerjoin(
         TrainingScore, (NewsItem.id == TrainingScore.news_item_id) & (TrainingScore.perspective == perspective)).where(unlabelled(perspective))
+    if item_id is not None:
+        base = base.where(NewsItem.id == item_id)
     buckets = [
         ("高分", TrainingScore.importance >= 4, TrainingScore.confidence >= .65),
         ("低分", TrainingScore.importance <= 2, TrainingScore.confidence >= .65),
@@ -121,11 +123,26 @@ def queue(db, limit, perspective="美股"):
 
 def mixed_queue(db, limit):
     """Prefer each story's natural desk while keeping the other label available."""
-    streams = [queue(db, limit, view) for view in VIEWS]
-    ordered = [x for pair in zip_longest(*streams) for x in pair if x]
-    candidates = {}
-    for x in sorted(ordered, key=lambda n: n["preferred"] != n["perspective"]):
-        candidates.setdefault(x["id"], x)
+    from .selection import sample, chinese_title, KEY
+    from app.providers.llm.storage import value
+    pinned = value(db, "training.next_us_item", "")
+    priority = queue(db, 1, "美股", int(pinned)) if pinned.isdecimal() else []
+    candidates = {x["id"]:x for x in priority}
+    for x in priority:
+        x["preferred"] = "美股"
+    ids = json.loads(value(db, KEY, "[]"))
+    done_ids = set(db.exec(select(Feedback.news_item_id)))
+    for key in ids:
+        if key not in done_ids:
+            rows = queue(db, 1, "美股", key)
+            if rows and chinese_title(rows[0]["title"]):
+                candidates.setdefault(key,rows[0])
+        if len(candidates) >= limit:
+            break
+    if not candidates:
+        pool = sample(db, max(20, limit*2))
+        for x in pool:
+            candidates.setdefault(x["id"],x)
     chosen = list(candidates.values())[:limit]
     if not chosen:
         return []
