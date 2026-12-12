@@ -185,3 +185,46 @@ def test_low_scores_thin_out_once_negatives_suffice(client):
     client.post("/api/train/label", headers=HEADERS,
                 json=dict(news_item_id=1, label="没用", rating=1)).raise_for_status()
     assert lows() == 2
+
+
+def test_review_filters_cached_and_fallback_questions(client):
+    from app.db.models import Watchlist
+    from app.providers.llm.storage import save
+    from app.training.selection import KEY
+
+    engine = app.state.engine
+    with Session(engine) as db, db.begin():
+        for index, title in enumerate([
+            "瑞鹄模具：拟回购公司股份用于注销",
+            "华凯易佰：首次回购占总股本0.11%",
+            "中芯国际：公布上季度晶圆产能和收入指引",
+            "全筑股份：连续四个交易日涨停，子公司不涉及光刻机业务",
+        ], 1):
+            item = db.get(NewsItem, index)
+            item.title = title
+            item.markets = ["A股"]
+            db.add(item)
+        save(db, KEY, "[1,2,3,4]")
+
+    def current_ids():
+        return [row["id"] for row in client.get("/api/train/queue?mixed=true").json()]
+
+    assert current_ids() == [3]
+    with Session(engine) as db, db.begin():
+        save(db, KEY, "[]")
+        db.add(Watchlist(name="瑞鹄模具", symbol="002997.SZ", position=1, added_at=datetime.now(UTC)))
+    assert set(current_ids()) == {1, 3}
+
+
+def test_reworded_story_after_feedback(client):
+    with Session(app.state.engine) as db, db.begin():
+        for i, title in enumerate([
+            "报道：OpenAI 11月年化营收比内部目标低近20%",
+            "营收不及预期，OpenAI急了：上市前夕全力拼营收",
+            "OpenAI 发布新模型",
+            "【专家：供需协同发力，是明年房地产调控的重点】中央经济工作会议提出",
+        ], 1):
+            db.get(NewsItem, i).title = title
+    client.post("/api/train/label", headers=HEADERS,
+                json=dict(news_item_id=1, label="有用", rating=5)).raise_for_status()
+    assert [row["id"] for row in client.get("/api/train/queue?mixed=true").json()] == [3]

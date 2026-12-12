@@ -67,9 +67,9 @@ export function Training(){
      if(otherView && other){
        const options={...item.options};delete options[view];
        setItems([{...item,perspective:other,options},...items.slice(1)]);
-     }else setItems(items.slice(1));
+     }else setItems([]);
      setManual(null);setLabel("");setRating(0);setImpact("无判断");setNote("");setVoiceReason(false);setStatus("");
-     if(items.length===1 && !(otherView && other))await refresh();else await refreshStats();
+     if(otherView && other) await refreshStats(); else await refresh();
    }catch(e){setStatus(message(e))}finally{saving.current=false;setBusy(false)}
  }
  function stop(){

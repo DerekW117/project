@@ -7,6 +7,7 @@ from sqlalchemy import func
 from sqlmodel import Session, select
 
 from app.markets import VIEWS, preferred
+from .preferences import Preferences
 from app.db.models import Feedback, NewsItem, Source, TrainingScore
 
 
@@ -133,8 +134,12 @@ def mixed_queue(db, limit, draft_id=None, perspective="美股"):
         x["preferred"] = "美股"
     ids = json.loads(value(db, KEY, "[]"))
     done_ids = set(db.exec(select(Feedback.news_item_id)))
+    preferences = Preferences(db)
+    pending = {n.id: n for n in db.exec(select(NewsItem).where(NewsItem.id.in_(ids)))
+               if n.id not in done_ids}
     for key in ids:
-        if key not in done_ids:
+        if key in pending and preferences.accepts(pending[key]):
+            preferences.remember(pending[key].title, pending[key].published_at)
             rows = queue(db, 1, "美股", key)
             if rows and chinese_title(rows[0]["title"]):
                 candidates.setdefault(key,rows[0])
