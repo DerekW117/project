@@ -5,3 +5,9 @@ fieldset button,.primary{margin-right:8px}button[aria-pressed=true]{background:#
 kbd{font-size:.75em;opacity:.75}textarea{display:block;width:100%;min-height:60px;margin:6px 0 12px;font:inherit}
 a{color:#066c62}header a{margin-left:auto}section .primary{margin-left:6px}
 .ready{background:#def3e8;color:#185432;border-radius:6px;padding:12px;font-weight:650}
+.history input {width:100%;margin-bottom:12px}
+.history details {border-top:1px solid #d6e0dd;line-height:1.6;overflow-wrap:anywhere}
+.history summary {cursor:pointer;padding:14px 0;color:#066c62}
+.history summary small {margin:4px 0 0 18px}
+.history .reason {white-space:pre-wrap;background:#f3f6f5;padding:12px;border-radius:8px}
+.history nav {display:flex;align-items:center;justify-content:space-between;margin-top:14px}

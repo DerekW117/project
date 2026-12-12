@@ -121,13 +121,14 @@ def queue(db, limit, perspective="美股", item_id=None):
     return [item for group in zip_longest(*lists) for item in group if item][:limit]
 
 
-def mixed_queue(db, limit):
+def mixed_queue(db, limit, draft_id=None, perspective="美股"):
     """Prefer each story's natural desk while keeping the other label available."""
     from .selection import sample, chinese_title, KEY
     from app.providers.llm.storage import value
     pinned = value(db, "training.next_us_item", "")
     priority = queue(db, 1, "美股", int(pinned)) if pinned.isdecimal() else []
-    candidates = {x["id"]:x for x in priority}
+    draft = queue(db, 1, perspective, draft_id) if draft_id else []
+    candidates = {x["id"]:x for x in draft + priority}
     for x in priority:
         x["preferred"] = "美股"
     ids = json.loads(value(db, KEY, "[]"))

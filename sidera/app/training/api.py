@@ -30,9 +30,10 @@ class Label(BaseModel):
 
 
 @router.get("/queue")
-def get_queue(request: Request, mixed: bool = False, perspective: View = "美股", limit: int = Query(20, ge=1, le=100)):
+def get_queue(request: Request, mixed: bool = False, perspective: View = "美股", limit: int = Query(20, ge=1, le=100),
+              draft_id: int | None = Query(None, ge=1)):
     with Session(request.app.state.engine) as db:
-        return mixed_queue(db, limit) if mixed else queue(db, limit, perspective)
+        return mixed_queue(db, limit, draft_id, perspective) if mixed else queue(db, limit, perspective)
 
 
 @router.post("/label")
@@ -75,6 +76,24 @@ def stats(request: Request, perspective: View = "美股"):
         return dict(today=daily, total=total, remaining=max(0, TARGET-total), ready=total >= TARGET,
                     counts=counts, reasons=reasons, voice=voice, unknown_origin=unknown,
                     need_negative=counts["没用"] * 4 < total, need_reason=reasons * 100 < total * 15)
+
+
+@router.get("/history")
+def history(request: Request, offset: int = Query(0, ge=0), query: str = Query("", max_length=200)):
+    with Session(request.app.state.engine) as db:
+        statement = (select(Feedback, NewsItem, Source.name)
+                     .join(NewsItem, Feedback.news_item_id == NewsItem.id)
+                     .join(Source, NewsItem.source_id == Source.id))
+        if query.strip():
+            statement = statement.where(NewsItem.title.contains(query.strip(), autoescape=True))
+        rows = db.exec(statement.order_by(Feedback.created_at.desc(), Feedback.id.desc())
+                       .offset(offset).limit(21)).all()
+        return {"more": len(rows) > 20, "items": [
+            dict(id=f.id, title=n.title, summary=n.summary, url=n.url, source=source,
+                 created_at=f.created_at, perspective=f.perspective, label=f.label,
+                 rating=f.rating, impact_correct=f.impact_correct, transcript=f.transcript)
+            for f, n, source in rows[:20]
+        ]}
 
 
 @router.get("/export")

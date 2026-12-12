@@ -1,5 +1,6 @@
 import {useEffect,useRef,useState} from "react";
 import {api,message} from "./request";
+import {TrainingHistory} from "./TrainingHistory";
 import {wav} from "./voice";
 
 type View="美股"|"中国市场";
@@ -8,7 +9,16 @@ type Item={markets:string[],perspective:View,options:Partial<Record<View,{impact
 type Stats={today:number,total:number,remaining:number,ready:boolean,counts:Record<string,number>,reasons:number,voice:number,unknown_origin:number,need_negative:boolean,need_reason:boolean};
 const labels=["有用","没用","应该排更前"];
 const impacts=["正确","错误","无判断"];
+const draftKey = "sidera.training.draft";
+type Draft = {id:number, view:View, label:string, rating:number, impact:string, note:string, voiceReason:boolean};
+function readDraft(): Draft | null {
+  try {
+    const draft = JSON.parse(sessionStorage.getItem(draftKey) || "null");
+    return draft && Number.isInteger(draft.id) && views.includes(draft.view) ? draft : null;
+  } catch { return null; }
+}
 export function Training(){
+ const [historyOpen,setHistoryOpen]=useState(false);
  const [items,setItems]=useState<Item[]>([]),[counts,setCounts]=useState<Partial<Record<View,Stats>>>({}),[busy,setBusy]=useState(false);
  const [label,setLabel]=useState(""),[rating,setRating]=useState(0),[impact,setImpact]=useState("无判断");
  const [note,setNote]=useState(""),[status,setStatus]=useState(""),[voice,setVoice]=useState("");
@@ -23,15 +33,36 @@ export function Training(){
    setCounts({"美股":us,"中国市场":cn});
  }
  async function refresh(){
-   const [batch]=await Promise.all([api<Item[]>("train/queue?mixed=true"),refreshStats()]);
+   const draft = readDraft();
+   const params = draft ? "&draft_id=" + draft.id + "&perspective=" + encodeURIComponent(draft.view) : "";
+   const [batch]=await Promise.all([api<Item[]>("train/queue?mixed=true" + params),refreshStats()]);
+   if (draft && batch[0]?.id === draft.id && batch[0].options[draft.view]) {
+     setManual(draft.view);
+     setLabel(draft.label);
+     setRating(draft.rating);
+     setImpact(draft.impact);
+     setNote(draft.note);
+     setVoiceReason(draft.voiceReason);
+   }
    setItems(batch);
  }
  useEffect(()=>{refresh().catch(e=>setStatus(message(e)));return ()=>stop()},[]);
+ useEffect(() => {
+   if (!item) return;
+   try {
+     if (manual || label || rating || note || impact !== "无判断") {
+       sessionStorage.setItem(draftKey, JSON.stringify({id:item.id,view,label,rating,impact,note,voiceReason}));
+     } else {
+       sessionStorage.removeItem(draftKey);
+     }
+   } catch { setStatus("浏览器无法保留草稿，请在刷新前保存。"); }
+ }, [item,manual,view,label,rating,impact,note,voiceReason]);
  async function submit(otherView=false){
    if(!item || !label || !rating || saving.current || voice)return;
    saving.current=true;setBusy(true);
    try{
      await api("train/label","POST",{news_item_id:item.id,perspective:view,label,rating,impact_correct:impact==="无判断"?null:impact==="正确",transcript:note,voice_reason:voiceReason&&!!note.trim()});
+     try { sessionStorage.removeItem(draftKey); } catch { /* Storage may be disabled. */ }
      const other=views.find(v=>v!==view && item.options[v]);
      if(otherView && other){
        const options={...item.options};delete options[view];
@@ -69,7 +100,7 @@ export function Training(){
  }
  useEffect(()=>{
    function down(e:KeyboardEvent){
-     if(e.repeat||e.ctrlKey||e.metaKey||e.altKey||!item||busy||/TEXTAREA|INPUT/.test((e.target as HTMLElement).tagName))return;
+     if(historyOpen||e.repeat||e.ctrlKey||e.metaKey||e.altKey||!item||busy||/TEXTAREA|INPUT/.test((e.target as HTMLElement).tagName))return;
      const key=e.key.toLowerCase();
      if(key==="v"){e.preventDefault();void start();return}
      if(voice)return;
@@ -82,10 +113,17 @@ export function Training(){
    window.addEventListener("keydown",down);window.addEventListener("keyup",up);window.addEventListener("blur",stop);
    return()=>{window.removeEventListener("keydown",down);window.removeEventListener("keyup",up);window.removeEventListener("blur",stop)}
  });
+ const navigation = <header>◇ Sidera
+   <button disabled={busy || !!voice} onClick={() => {setHistoryOpen(!historyOpen); window.scrollTo(0,0);}}>
+     {historyOpen ? "返回标注" : "训练历史"}
+   </button>
+   <a href="/settings/">设置</a>
+ </header>;
+ if (historyOpen) return <>{navigation}<main><h1>训练历史</h1><TrainingHistory/></main></>;
  function choices(title:string,values:string[],keys:string[],selected:string,onSelect:(s:string)=>void){
    return <fieldset><legend>{title}</legend>{values.map((s,i)=><button key={s} aria-pressed={selected===s} onClick={()=>onSelect(s)}>{s} <kbd>{keys[i]}</kbd></button>)}</fieldset>
  }
- return <><header>◇ Sidera <a href="/settings/">设置</a></header><main><h1>训练工作台</h1>
+ return <>{navigation}<main><h1>训练工作台</h1>
  {views.map(v=>{const count=counts[v];return count&&<div key={v}><strong>{v}</strong> · 今日已标 {count.today} · 累计 {count.total} · 距 300 条还差 {count.remaining} 条　<a href={"/api/train/export?perspective="+encodeURIComponent(v)} download={"标注-"+v+".json"}>导出{v}标注</a>{count.ready&&<p className="ready" role="status">{v} · 已可开始 P6b 排序模型训练</p>}</div>})}
  {stats&&<section aria-label="标注均衡度"><h2>{view}标注均衡度</h2>
  <p>{labels.map(s=>s+" "+stats.counts[s]+" 条").join("　·　")}</p>
