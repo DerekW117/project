@@ -35,3 +35,15 @@ a{color:#066c62}header a{margin-left:auto}section .primary{margin-left:6px}
 .report-card>summary{font-weight:650;font-size:19px;line-height:1.45;margin:8px 0}
 .report-card .early{border-top:1px solid #d6e0dd;padding:10px 0}
 .early p{font-size:14px;line-height:1.6}
+.news-brief{line-height:1.6;overflow-wrap:anywhere}
+.news-brief h2{font-size:21px;line-height:1.45;margin:10px 0 5px;text-wrap:pretty}
+.news-brief h2 a{color:#183835;text-decoration:none}
+.news-brief h2 a:hover{text-decoration:underline;text-underline-offset:4px}
+.news-brief ul{padding-left:1.25em;margin:12px 0}
+.news-brief li{margin:5px 0;padding-left:3px}
+.news-brief li::marker{color:#238478}
+.news-brief mark{color:#005a50;background:#def4ed;font-weight:650;padding:1px 3px;border-radius:3px}
+.news-brief summary{cursor:pointer;color:#29675e;font-size:13px;width:fit-content}
+.news-brief details[open] summary{font-size:0}
+.news-brief details[open] summary:after{content:"▾ 收起原稿";font-size:13px}
+.news-brief details p{font-size:14px;white-space:pre-line;color:#465d58;line-height:1.8}

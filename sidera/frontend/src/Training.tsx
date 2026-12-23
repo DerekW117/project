@@ -1,3 +1,4 @@
+import {NewsBrief} from "./NewsBrief";
 import {Earnings, type Results} from "./Earnings";
 import {useEffect,useRef,useState} from "react";
 import {api,message} from "./request";
@@ -153,7 +154,7 @@ export function Training(){
  <Earnings data={item.earnings} reports={item.reports??[]}/>
  {item.early&&<details className="early"><summary>查看早版 · 北京时间 08:00</summary><p>{item.early.caption}</p>
  <Earnings data={item.early.earnings} reports={item.reports??[]}/></details>}
- </details>:<><h2><a href={item.url} target="_blank" rel="noreferrer">{item.title}</a></h2>
+ </details>:!item.reports&&!item.lead?<NewsBrief key={item.id} title={item.title} summary={item.summary} url={item.url}/>:<><h2><a href={item.url} target="_blank" rel="noreferrer">{item.title}</a></h2>
  {item.lead?<><p>{item.lead}</p><details><summary style={{cursor:"pointer"}}>查看月度与季度数据及预期</summary><p style={{whiteSpace:"pre-line",lineHeight:1.7}}>{item.summary}</p></details></>:item.summary!==item.title&&<p style={{whiteSpace:"pre-line",lineHeight:1.7}}>{item.summary}</p>}</>}
  {item.caveat&&<p className="notice">{item.caveat}</p>}
  {item.reports && <details><summary style={{cursor:"pointer"}}>核对原稿（{item.reports.length} 条）</summary>
