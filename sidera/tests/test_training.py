@@ -263,3 +263,16 @@ def test_monthly_pce_only_jin10():
     assert pce_inputs(extra+facts) == facts
     with pytest.raises(ValueError):
         pce_inputs(extra+facts[1:])
+
+
+def test_earnings_sources_and_call():
+    from app.training.earnings import checked_earnings
+    rows = [dict(id=4,title="财报电话会",summary="营收221亿美元，预期213.15亿美元。交付提前6周。")]
+    raw = dict(metrics=[dict(name="营收",actual="221",expected="213.15",unit="亿美元",ref=4)],
+               outlook=[],call=[dict(name="CEO",text="交付提前6周",ref=4)])
+    assert checked_earnings(raw,rows)==raw
+    with pytest.raises(ValueError):
+        checked_earnings(dict(raw,call=[]),rows)
+    raw["metrics"][0]["expected"]="215"
+    with pytest.raises(ValueError):
+        checked_earnings(raw,rows)

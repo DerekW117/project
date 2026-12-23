@@ -14,6 +14,7 @@ from app.providers.llm.gateway import Gateway
 from app.providers.llm.storage import save, value
 from app.providers.news.common import sources
 from app.training.scoring import examples
+from .earnings import RULE, checked_earnings
 
 KEY = "training.synthesis.v1"
 
@@ -71,7 +72,10 @@ async def synthesize(gateway, rows, history):
 返回纯JSON对象，title为30字内事实标题，summary为2至4句，每句以句号结束，impact必须是单个纯文本字符串，禁止对象，写对象及潜在方向与星级（中性可不打星），importance为整数1至5。
 财报写清财季、营收、调整后EPS及预期、云基建、自由现金流、下一季指引、管理层表态，区分实际与预测。营收舍入差异用精确值并说明。
 美国宏观数据保留整体和核心同比环比与预期，各来源预期有分歧时列出来源和不同数值。另剔除贸易的指标单列，不能当成普通核心。黄金影响仅据数据判断，混合信号不勉强定方向。
-数字、百分号与原文一致，保留负号，不换算。不要写前值和修订值；PPI用四句写整体同比和环比、核心同比、核心环比、另剔除贸易口径。财报不要写恒定汇率。仅使用中文句号，数字优先按原文保留；不要编号，星级只写★☆。历史标注：""" + history + "\n本组原文：" + json.dumps(data,ensure_ascii=False)
+数字、百分号与原文一致，保留负号，不换算。不要写前值和修订值；PPI用四句写整体同比和环比、核心同比、核心环比、另剔除贸易口径。财报不要写恒定汇率。仅使用中文句号，数字优先按原文保留；不要编号，星级只写★☆。"""
+    if not monthly:
+        prompt += RULE + "\n历史标注：" + history + "\n原稿：" + json.dumps(
+            [[r["id"],*d] for r,d in zip(rows,data)], ensure_ascii=False)
     if monthly:
         prompt = PCE_RULE + """
 只返回JSON，title为30字内中文标题，summary为两句，核心、整体各一句，所有数据用实际值%（预期数值%）。
@@ -84,10 +88,13 @@ impact写黄金方向、五格星级和原因，importance为1到5整数。原�
             title, summary, impact = obj["title"], obj["summary"], obj["impact"]
             if isinstance(impact, dict):
                 impact = " · ".join(str(v) for v in impact.values())
-            if (0 < len(title) <= 30 and 2 <= summary.count("。") <= 4
+            earnings = checked_earnings(obj["earnings"], rows) if not monthly and obj.get("earnings") else None
+            if (0 < len(title) <= (48 if earnings else 30) and 2 <= summary.count("。") <= 4
                     and type(obj["importance"]) is int and 1 <= obj["importance"] <= 5
                     and numbers(title+" "+summary) <= permitted):
                 result = dict(title=title,summary=summary,impact=impact,importance=obj["importance"],fallback=False)
+                if earnings:
+                    result["earnings"] = earnings
                 break
         except (ValueError, KeyError, TypeError):
             pass

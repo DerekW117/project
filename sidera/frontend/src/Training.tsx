@@ -1,3 +1,4 @@
+import {Earnings, type Results} from "./Earnings";
 import {useEffect,useRef,useState} from "react";
 import {api,message} from "./request";
 import {TrainingHistory} from "./TrainingHistory";
@@ -5,7 +6,7 @@ import {wav} from "./voice";
 
 type View="美股"|"中国市场";
 const views:View[]=["美股","中国市场"];
-type Item={lead?:string,caveat?:string,reports?:{id:number,source:string,title:string,url:string,summary:string}[],model?:string,markets:string[],perspective:View,options:Partial<Record<View,{impact:string,importance:number|null}>>,id:number,title:string,source:string,published_at:string,summary:string,url:string,bucket:string,impact:string};
+type Item={earnings?:Results,lead?:string,caveat?:string,reports?:{id:number,source:string,title:string,url:string,summary:string}[],model?:string,markets:string[],perspective:View,options:Partial<Record<View,{impact:string,importance:number|null}>>,id:number,title:string,source:string,published_at:string,summary:string,url:string,bucket:string,impact:string};
 type Stats={today:number,total:number,remaining:number,ready:boolean,counts:Record<string,number>,reasons:number,voice:number,unknown_origin:number,need_negative:boolean,need_reason:boolean};
 const labels=["有用","没用","应该排更前"];
 const impacts=["正确","错误","无判断"];
@@ -148,7 +149,7 @@ export function Training(){
  {stats.need_reason&&<p className="notice">带理由的标注不足 15%，可以录音或写一句判断依据。</p>}</section></details>}
  {item?<section><small>{item.reports && <strong>综合 {item.reports.length} 条 · {item.model} · </strong>}{item.source} · {new Date(item.published_at).toLocaleString()} · {item.markets.join("、")}</small>
  <h2><a href={item.url} target="_blank" rel="noreferrer">{item.title}</a></h2>
- {item.lead?<><p>{item.lead}</p><details><summary style={{cursor:"pointer"}}>查看月度与季度数据及预期</summary><p style={{whiteSpace:"pre-line",lineHeight:1.7}}>{item.summary}</p></details></>:item.summary!==item.title&&<p style={{whiteSpace:"pre-line",lineHeight:1.7}}>{item.summary}</p>}
+ {item.earnings?<Earnings data={item.earnings} reports={item.reports??[]}/>:item.lead?<><p>{item.lead}</p><details><summary style={{cursor:"pointer"}}>查看月度与季度数据及预期</summary><p style={{whiteSpace:"pre-line",lineHeight:1.7}}>{item.summary}</p></details></>:item.summary!==item.title&&<p style={{whiteSpace:"pre-line",lineHeight:1.7}}>{item.summary}</p>}
  {item.caveat&&<p className="notice">{item.caveat}</p>}
  {item.reports && <details><summary style={{cursor:"pointer"}}>核对原稿（{item.reports.length} 条）</summary>
    <ol>{item.reports.map(r=><li key={r.id}><a href={r.url} target="_blank" rel="noreferrer">{r.source} · {r.title}</a></li>)}</ol>

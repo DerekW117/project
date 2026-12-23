@@ -16,3 +16,18 @@ a{color:#066c62}header a{margin-left:auto}section .primary{margin-left:6px}
 .training-nav .news-link{padding:7px 10px;border:1px solid transparent;border-radius:6px;text-decoration:none;white-space:nowrap}
 .training-nav .news-link:hover{background:#004c44}
 .training-nav .news-link span{color:inherit}
+.earnings{font-size:14px;font-variant-numeric:tabular-nums;margin-bottom:14px}
+.earnings th,.earnings td{padding:7px 8px;text-align:right}
+.earnings th:first-child{text-align:left;font-weight:500}
+.earnings thead{background:#eef5f2;color:#48635c;font-size:13px}
+.earnings td:first-of-type{font-weight:700}
+.earnings small{display:inline;font-weight:400;color:#637670}
+.earnings a{text-decoration:none;color:inherit}
+.earnings a:hover{text-decoration:underline;color:#00675a}
+.earnings .plus{color:#00735f;background:#f1faf6}
+.earnings .minus{color:#b14124}
+.earnings .brief{display:grid;grid-template-columns:1fr 1.15fr;gap:0 22px;line-height:1.5}
+.earnings h3{font-size:15px;margin:14px 0 5px}
+.earnings .point{display:grid;grid-template-columns:auto 1fr;gap:10px;padding:3px 0}
+.earnings strong{color:#00675a;font-weight:550}
+@media(max-width:700px){.earnings .brief{grid-template-columns:1fr}.earnings td,.earnings th{padding:6px 3px}.earnings small{display:block;margin:0}.earnings{font-size:13px}}
