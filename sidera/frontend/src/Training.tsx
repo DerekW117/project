@@ -11,6 +11,9 @@ const labels=["有用","没用","应该排更前"];
 const impacts=["正确","错误","无判断"];
 const draftKey = "sidera.training.draft";
 type Draft = {id:number, view:View, label:string, rating:number, impact:string, note:string, voiceReason:boolean};
+type Suggestion = Draft & {title:string, prediction:string};
+const suggestions:Promise<Record<string,Suggestion>> = fetch("/train/suggestions.json",{cache:"no-store"})
+  .then(r=>r.ok?r.json():{}).catch(()=>({}));
 function readDraft(): Draft | null {
   try {
     const draft = JSON.parse(sessionStorage.getItem(draftKey) || "null");
@@ -35,7 +38,9 @@ export function Training(){
  async function refresh(){
    const draft = readDraft();
    const params = draft ? "&draft_id=" + draft.id + "&perspective=" + encodeURIComponent(draft.view) : "";
-   const [batch]=await Promise.all([api<Item[]>("train/queue?mixed=true" + params),refreshStats()]);
+   const [batch,prepared]=await Promise.all([api<Item[]>("train/queue?mixed=true" + params),suggestions,refreshStats()]);
+   const current=batch[0];
+   const candidate=prepared?.[current?.id];
    if (draft && batch[0]?.id === draft.id && batch[0].options[draft.view]) {
      setManual(draft.view);
      setLabel(draft.label);
@@ -43,6 +48,16 @@ export function Training(){
      setImpact(draft.impact);
      setNote(draft.note);
      setVoiceReason(draft.voiceReason);
+   } else if(current && candidate?.title===current.title && candidate.id===current.id &&
+             current.options[candidate.view] && labels.includes(candidate.label) &&
+             [1,2,3,4,5].includes(candidate.rating) && typeof candidate.note==="string"){
+     setManual(candidate.view);
+     setLabel(candidate.label);
+     setRating(candidate.rating);
+     setNote(candidate.note);
+     const prediction=current.options[candidate.view]?.impact;
+     setImpact(prediction && prediction===candidate.prediction && impacts.includes(candidate.impact)
+       ? candidate.impact : "无判断");
    }
    setItems(batch);
  }
