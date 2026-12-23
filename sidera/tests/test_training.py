@@ -228,3 +228,27 @@ def test_reworded_story_after_feedback(client):
     client.post("/api/train/label", headers=HEADERS,
                 json=dict(news_item_id=1, label="有用", rating=5)).raise_for_status()
     assert [row["id"] for row in client.get("/api/train/queue?mixed=true").json()] == [3]
+
+
+def test_macro_replay_pairs():
+    from app.training.review import covers_forecasts
+    reports = [{"title":"核心PCE同比 3.41%，预期 3.3%"}, {"title":"环比0.2%，预期0.2%"}]
+    assert covers_forecasts(reports, "同比3.41%（预期3.30%），环比0.2%（预期0.2%）")
+    assert not covers_forecasts(reports, "同比3.41%（预期3.3%），环比0.2%")
+    assert not covers_forecasts(reports, "同比3.41%（预期0.2%），环比0.2%（预期3.3%）")
+
+
+def test_composite_training(client):
+    from app.training.synthesis import KEY, save
+    card = dict(id=1, reports=[dict(id=1),dict(id=2)], title="综合PCE", summary="月度和季度", importance=4, impact="中性")
+    with Session(app.state.engine) as db, db.begin():
+        save(db,KEY,json.dumps([card]))
+    path = "/api/train/queue?mixed=true"
+    batch = client.get(path).json()
+    assert batch[0]["title"] == card["title"]
+    assert all(x["id"] not in (1,2) for x in batch[1:])
+    assert client.post("/api/train/label",headers=HEADERS,json=dict(news_item_id=1,label="有用",rating=4,transcript="注意预期")).is_success
+    assert all(x["id"] not in (1,2) for x in client.get(path).json())
+    assert client.get("/api/train/history").json()["items"][0]["title"] == card["title"]
+    row, = client.get("/api/train/export").json()
+    assert row["prediction"] == card and row["transcript"] == "【综合反馈】注意预期"

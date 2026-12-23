@@ -5,7 +5,7 @@ import {wav} from "./voice";
 
 type View="美股"|"中国市场";
 const views:View[]=["美股","中国市场"];
-type Item={markets:string[],perspective:View,options:Partial<Record<View,{impact:string,importance:number|null}>>,id:number,title:string,source:string,published_at:string,summary:string,url:string,bucket:string,impact:string};
+type Item={lead?:string,caveat?:string,reports?:{id:number,source:string,title:string,url:string,summary:string}[],model?:string,markets:string[],perspective:View,options:Partial<Record<View,{impact:string,importance:number|null}>>,id:number,title:string,source:string,published_at:string,summary:string,url:string,bucket:string,impact:string};
 type Stats={today:number,total:number,remaining:number,ready:boolean,counts:Record<string,number>,reasons:number,voice:number,unknown_origin:number,need_negative:boolean,need_reason:boolean};
 const labels=["有用","没用","应该排更前"];
 const impacts=["正确","错误","无判断"];
@@ -141,19 +141,24 @@ export function Training(){
  }
  return <>{navigation}<main><h1>训练工作台</h1>
  {views.map(v=>{const count=counts[v];return count&&<div key={v}><strong>{v}</strong> · 今日已标 {count.today} · 累计 {count.total} · 距 300 条还差 {count.remaining} 条　<a href={"/api/train/export?perspective="+encodeURIComponent(v)} download={"标注-"+v+".json"}>导出{v}标注</a>{count.ready&&<p className="ready" role="status">{v} · 已可开始 P6b 排序模型训练</p>}</div>})}
- {stats&&<section aria-label="标注均衡度"><h2>{view}标注均衡度</h2>
+ {stats&&<details open={!item?.reports}><summary>标注均衡度</summary><section aria-label="标注均衡度"><h2>{view}标注均衡度</h2>
  <p>{labels.map(s=>s+" "+stats.counts[s]+" 条").join("　·　")}</p>
  <p>带理由 {stats.reasons} 条，其中已确认语音 {stats.voice} 条{stats.unknown_origin>0&&`（另有 ${stats.unknown_origin} 条旧理由未记录输入方式）`}</p>
  {stats.need_negative&&<p className="notice">「没用」不足 25%，遇到无用新闻时请标为「没用」。</p>}
- {stats.need_reason&&<p className="notice">带理由的标注不足 15%，可以录音或写一句判断依据。</p>}</section>}
- {item?<section><small>{item.source} · {new Date(item.published_at).toLocaleString()} · {item.markets.join("、")}</small>
- <h2><a href={item.url} target="_blank" rel="noreferrer">{item.title}</a></h2>{item.summary!==item.title&&<p>{item.summary}</p>}
- <fieldset disabled={busy||!!voice}><legend>标注视角</legend>{views.map(v=><button key={v} disabled={!item.options[v]} aria-pressed={v===view} onClick={()=>{if(v!==view){setManual(v);setLabel("");setRating(0);setImpact("无判断");setNote("");setVoiceReason(false)}}}>{v}{!item.options[v]&&"（已标）"}</button>)}</fieldset>
+ {stats.need_reason&&<p className="notice">带理由的标注不足 15%，可以录音或写一句判断依据。</p>}</section></details>}
+ {item?<section><small>{item.reports && <strong>综合 {item.reports.length} 条 · {item.model} · </strong>}{item.source} · {new Date(item.published_at).toLocaleString()} · {item.markets.join("、")}</small>
+ <h2><a href={item.url} target="_blank" rel="noreferrer">{item.title}</a></h2>
+ {item.lead?<><p>{item.lead}</p><details><summary style={{cursor:"pointer"}}>查看月度与季度数据及预期</summary><p style={{whiteSpace:"pre-line",lineHeight:1.7}}>{item.summary}</p></details></>:item.summary!==item.title&&<p style={{whiteSpace:"pre-line",lineHeight:1.7}}>{item.summary}</p>}
+ {item.caveat&&<p className="notice">{item.caveat}</p>}
+ {item.reports && <details><summary style={{cursor:"pointer"}}>核对原稿（{item.reports.length} 条）</summary>
+   <ol>{item.reports.map(r=><li key={r.id}><a href={r.url} target="_blank" rel="noreferrer">{r.source} · {r.title}</a></li>)}</ol>
+ </details>}
+ <fieldset disabled={busy||!!voice}><legend>标注视角</legend>{views.map(v=><button key={v} disabled={!item.options[v]} aria-pressed={v===view} onClick={()=>{if(v!==view){setManual(v);setLabel("");setRating(0);setImpact("无判断");setNote("");setVoiceReason(false)}}}>{v}{!item.options[v]&&!item.reports&&"（已标）"}</button>)}</fieldset>
  <p>模型评分 · {item.options[view]?.importance??"待评分"}　影响判断 · {item.options[view]?.impact||"暂无"}</p>
  {choices("选题判断",labels,["A","S","D"],label,setLabel)}
  {choices("重要性",["1","2","3","4","5"],["1","2","3","4","5"],String(rating),s=>setRating(Number(s)))}
  {choices("影响方向与星级",impacts,["Y","N","U"],impact,setImpact)}
- <label>理由<textarea value={note} maxLength={4000} onChange={e=>{setNote(e.target.value);if(!e.target.value.trim())setVoiceReason(false)}}/></label>
+ <label>{item.reports?"综合反馈 · 可评价合并、遗漏、方向和新闻价值":"理由"}<textarea value={note} maxLength={4000} onChange={e=>{setNote(e.target.value);if(!e.target.value.trim())setVoiceReason(false)}}/></label>
  <button onPointerDown={e=>{e.currentTarget.setPointerCapture(e.pointerId);void start()}} onPointerUp={stop} onPointerCancel={stop}>{voice||"按住录音 · V"}</button>
  <button className="primary" disabled={busy||!!voice||!rating||!label} onClick={()=>submit()}>保存并下一条 · Enter</button>
  {Object.keys(item.options).length===2&&<button disabled={busy||!!voice||!rating||!label} onClick={()=>submit(true)}>保存并标另一视角</button>}</section>

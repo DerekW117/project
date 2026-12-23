@@ -14,6 +14,7 @@ from app.providers.llm.storage import BJ, today
 from .milestone import TARGET
 from app.markets import View
 from .scoring import queue, mixed_queue
+from .synthesis import bundles
 from .voice import MAX_BYTES, transcribe
 
 router = APIRouter(prefix="/api/train", dependencies=[Depends(local_request)])
@@ -33,7 +34,21 @@ class Label(BaseModel):
 def get_queue(request: Request, mixed: bool = False, perspective: View = "美股", limit: int = Query(20, ge=1, le=100),
               draft_id: int | None = Query(None, ge=1)):
     with Session(request.app.state.engine) as db:
-        return mixed_queue(db, limit, draft_id, perspective) if mixed else queue(db, limit, perspective)
+        if not mixed:
+            return queue(db, limit, perspective)
+        events = bundles(db)
+        if not events:
+            return mixed_queue(db, limit, draft_id, perspective)
+        covered = {r["id"] for b in events for r in b["reports"]}
+        done = set(db.exec(select(Feedback.news_item_id).where(Feedback.perspective=="美股")))
+        cards = [dict(**b, markets=["美股"], preferred="美股", perspective="美股",
+                      bucket="综合训练", options={"美股":dict(importance=b["importance"], impact=b["impact"])})
+                 for b in events if b["id"] not in done]
+        regular = mixed_queue(db, limit, draft_id, perspective)
+        cards.extend(x for x in regular if x["id"] not in covered)
+        if draft_id:
+            cards.sort(key=lambda x:x["id"]!=draft_id)
+        return cards[:limit]
 
 
 @router.post("/label")
@@ -43,6 +58,9 @@ def submit(request: Request, label: Label):
         item = db.get(NewsItem, label.news_item_id)
         if item is None:
             raise HTTPException(404, "候选新闻不存在")
+        if label.perspective=="美股" and any(b["id"]==item.id for b in bundles(db)):
+            if label.transcript.strip() and not label.transcript.startswith("【综合反馈"):
+                label.transcript = "【综合反馈】" + label.transcript.strip()
         row = db.exec(select(Feedback).where(Feedback.news_item_id == item.id, Feedback.perspective == label.perspective)).first()
         if row is None:
             db.add(Feedback(**label.model_dump(), event_id=item.cluster_id, created_at=datetime.now(UTC)))
@@ -81,18 +99,21 @@ def stats(request: Request, perspective: View = "美股"):
 @router.get("/history")
 def history(request: Request, offset: int = Query(0, ge=0), query: str = Query("", max_length=200)):
     with Session(request.app.state.engine) as db:
+        merged = {b["id"]:b for b in bundles(db)}
         statement = (select(Feedback, NewsItem, Source.name)
                      .join(NewsItem, Feedback.news_item_id == NewsItem.id)
                      .join(Source, NewsItem.source_id == Source.id))
         if query.strip():
-            statement = statement.where(NewsItem.title.contains(query.strip(), autoescape=True))
+            matches = [key for key,b in merged.items() if query.strip().lower() in b["title"].lower()]
+            statement = statement.where(NewsItem.title.contains(query.strip(), autoescape=True) | NewsItem.id.in_(matches))
         rows = db.exec(statement.order_by(Feedback.created_at.desc(), Feedback.id.desc())
                        .offset(offset).limit(21)).all()
         return {"more": len(rows) > 20, "items": [
-            dict(id=f.id, title=n.title, summary=n.summary, url=n.url, source=source,
+            dict(id=f.id, title=b.get("title",n.title), summary=b.get("summary",n.summary), url=n.url, source=source,
                  created_at=f.created_at, perspective=f.perspective, label=f.label,
                  rating=f.rating, impact_correct=f.impact_correct, transcript=f.transcript)
             for f, n, source in rows[:20]
+            for b in [merged.get(n.id,{}) if f.perspective=="美股" else {}]
         ]}
 
 
@@ -103,9 +124,10 @@ def export(request: Request, perspective: View = "美股"):
                        .join(NewsItem, Feedback.news_item_id == NewsItem.id).join(Source, NewsItem.source_id == Source.id)
                        .outerjoin(TrainingScore, (TrainingScore.news_item_id == NewsItem.id) & (TrainingScore.perspective == Feedback.perspective))
                        .where(Feedback.perspective == perspective).order_by(Feedback.id))
-        return [dict(**f.model_dump(exclude={"audio_path"}), title=n.title, markets=n.markets, summary=n.summary, source=s, url=n.url,
-                     published_at=n.published_at, symbols=n.symbols, prediction=score.model_dump() if score else None)
-                for f,n,s,score in rows]
+        merged = {b["id"]:b for b in bundles(db)} if perspective=="美股" else {}
+        return [dict(**f.model_dump(exclude={"audio_path"}), title=b.get("title",n.title), markets=n.markets, summary=b.get("summary",n.summary), source=s, url=n.url,
+                     published_at=n.published_at, symbols=n.symbols, prediction=b or (score.model_dump() if score else None))
+                for f,n,s,score in rows for b in [merged.get(n.id) or {}]]
 
 
 @router.post("/voice")
