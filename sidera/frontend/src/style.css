@@ -31,3 +31,7 @@ a{color:#066c62}header a{margin-left:auto}section .primary{margin-left:6px}
 .earnings .point{display:grid;grid-template-columns:auto 1fr;gap:10px;padding:3px 0}
 .earnings strong{color:#00675a;font-weight:550}
 @media(max-width:700px){.earnings .brief{grid-template-columns:1fr}.earnings td,.earnings th{padding:6px 3px}.earnings small{display:block;margin:0}.earnings{font-size:13px}}
+.report-card summary{cursor:pointer;color:#066c62}
+.report-card>summary{font-weight:650;font-size:19px;line-height:1.45;margin:8px 0}
+.report-card .early{border-top:1px solid #d6e0dd;padding:10px 0}
+.early p{font-size:14px;line-height:1.6}

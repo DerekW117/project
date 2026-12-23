@@ -276,3 +276,16 @@ def test_earnings_sources_and_call():
     raw["metrics"][0]["expected"]="215"
     with pytest.raises(ValueError):
         checked_earnings(raw,rows)
+
+
+def test_earnings_early_cutoff_and_profit_rows():
+    from app.training.earnings import available_fragments, checked_earnings
+    row = dict(id=1,title="净利润12亿美元，营业利润18亿美元，云业务营收25亿美元",
+               summary="",url="https://flash.jin10.com/detail/1",
+               published_at="2026-12-14T22:20:00+00:00",fetched_at="2026-12-14T23:58:00+00:00")
+    rows = [row,dict(row,fetched_at="2026-12-15T01:21:00+00:00"),dict(row,title="财报汇总"),
+            dict(row,published_at="2026-12-15T00:01:00+00:00"),dict(row,fetched_at=None)]
+    assert available_fragments(rows,datetime.fromisoformat("2026-12-15T08:00:00+08:00")) == [row]
+    data = dict(metrics=[dict(name=name,actual=n,unit="亿美元",ref=1)
+                         for name,n in [("净利润","12"),("营业利润","18"),("云业务营收","25")]],outlook=[],call=[])
+    assert [m["name"] for m in checked_earnings(data,[row])["metrics"]] == ["净利润","营业利润"]
