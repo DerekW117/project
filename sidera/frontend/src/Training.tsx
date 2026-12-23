@@ -113,7 +113,8 @@ export function Training(){
    window.addEventListener("keydown",down);window.addEventListener("keyup",up);window.addEventListener("blur",stop);
    return()=>{window.removeEventListener("keydown",down);window.removeEventListener("keyup",up);window.removeEventListener("blur",stop)}
  });
- const navigation = <header>◇ Sidera
+ const navigation = <header className="training-nav">◇ Sidera
+   <a className="primary news-link" href="https://sidera-agent.chalky-bell-4891.chatgpt.site/" target="_blank" rel="noopener noreferrer" title="在新标签页打开新闻正式版">新闻正式版 <span aria-hidden="true">↗</span></a>
    <button disabled={busy || !!voice} onClick={() => {setHistoryOpen(!historyOpen); window.scrollTo(0,0);}}>
      {historyOpen ? "返回标注" : "训练历史"}
    </button>

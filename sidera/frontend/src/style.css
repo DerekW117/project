@@ -11,3 +11,8 @@ a{color:#066c62}header a{margin-left:auto}section .primary{margin-left:6px}
 .history summary small {margin:4px 0 0 18px}
 .history .reason {white-space:pre-wrap;background:#f3f6f5;padding:12px;border-radius:8px}
 .history nav {display:flex;align-items:center;justify-content:space-between;margin-top:14px}
+
+.training-nav{flex-wrap:wrap}
+.training-nav .news-link{padding:7px 10px;border:1px solid transparent;border-radius:6px;text-decoration:none;white-space:nowrap}
+.training-nav .news-link:hover{background:#004c44}
+.training-nav .news-link span{color:inherit}
