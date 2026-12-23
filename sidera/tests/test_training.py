@@ -252,3 +252,14 @@ def test_composite_training(client):
     assert client.get("/api/train/history").json()["items"][0]["title"] == card["title"]
     row, = client.get("/api/train/export").json()
     assert row["prediction"] == card and row["transcript"] == "【综合反馈】注意预期"
+
+
+def test_monthly_pce_only_jin10():
+    from app.training.synthesis import pce_inputs
+    facts = [dict(source="金十数据",title=f"美国11月{k}PCE物价指数{rate} 0.2%，预期0.20%")
+             for k in ("核心","") for rate in ("年率","月率")]
+    facts.append(dict(source="金十数据",title="美国11月核心PCE物价指数年率创三年来新高"))
+    extra = [dict(facts[0],source="华尔街见闻"),dict(source="金十数据",title="三季度核心PCE终值")]
+    assert pce_inputs(extra+facts) == facts
+    with pytest.raises(ValueError):
+        pce_inputs(extra+facts[1:])
