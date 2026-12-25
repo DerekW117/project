@@ -11,8 +11,16 @@ export function brief(title:string,summary:string) {
   const raw = clean(title)
   const headline = raw.match(bracket)?.[1] ?? raw
   const text = clean(clean(source).replace(bracket,""))
-  const credit = text.match(/^据([^，。]{2,16}(?:时报|日报|通讯社|社|新闻))(?:报道)?，/)?.[0] ?? ""
+  const credit = text.match(/^据([^，。]{2,16}(?:时报|日报|通讯社|社|新闻|报道))(?:报道)?，/)?.[0] ?? ""
   const body = text.slice(credit.length)
+  // Prefer an attributed investment and capacity target to a generic sector headline.
+  const expansion = body.match(/^([^，。]{2,25}?)(?:（[^）]+）)?已批准([\d.]+亿(?:日元|美元|元))(?:（[^）]+）)?的资本支出计划，拟将([^，。]{2,22})产能扩大至现有水平的([一二三四五六七八九十百\d.]+倍)/)
+  if(expansion && /扩产|产能/.test(headline)){
+    const [,company,amount,product,multiple]=expansion
+    const name=product.replace(/（[^）]+）/g,"")
+    return {heading:company+"批准"+amount+"资本开支，拟将"+name+"产能扩大至现有的"+multiple,
+      credit:credit.replace(/，$/,""),lines:body.match(/（约[\d.]+亿美元）/) ? ["投资额折合"+body.match(/（(约[\d.]+亿美元)）/)![1]] : [],full:source,expand:true}
+  }
   const short = headline.length>48 ? headline.match(/^(.{12,44}?)[。；！？]/)?.[1] : undefined
   const heading = (short || headline).replace(/([\u4e00-\u9fff])\s+(?=[\u4e00-\u9fff])/g,"$1，")
   const sentences = body.split(/(?:[。；\n]|(?<=\.)\s+(?=[A-Z]))/).map(s=>s.trim())

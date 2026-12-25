@@ -11,7 +11,8 @@ type Item={early?:{earnings:Results,caption:string},earnings?:Results,lead?:stri
 type Stats={today:number,total:number,remaining:number,ready:boolean,counts:Record<string,number>,reasons:number,voice:number,unknown_origin:number,need_negative:boolean,need_reason:boolean};
 const labels=["有用","没用","应该排更前"];
 const impacts=["正确","错误","无判断"];
-const draftKey = "sidera.training.draft";
+const recentOnly = new URLSearchParams(location.search).get("hours")==="48";
+const draftKey = "sidera.training.draft"+(recentOnly?".48":"");
 type Draft = {id:number, view:View, label:string, rating:number, impact:string, note:string, voiceReason:boolean};
 type Suggestion = Draft & {title:string, prediction:string};
 const suggestions:Promise<Record<string,Suggestion>> = fetch("/train/suggestions.json",{cache:"no-store"})
@@ -40,7 +41,12 @@ export function Training(){
  async function refresh(){
    const draft = readDraft();
    const params = draft ? "&draft_id=" + draft.id + "&perspective=" + encodeURIComponent(draft.view) : "";
-   const [batch,prepared]=await Promise.all([api<Item[]>("train/queue?mixed=true" + params),suggestions,refreshStats()]);
+   const [pool,prepared]=await Promise.all([api<Item[]>("train/queue?mixed=true" + (recentOnly?"&limit=100":"") + params),suggestions,refreshStats()]);
+   const now=Date.now();
+   const batch=recentOnly?pool.filter(x=>{
+     const age=now-Date.parse(x.published_at);
+     return age>=0 && age<=48*3600000;
+   }):pool;
    const current=batch[0];
    const candidate=prepared?.[current?.id];
    if (draft && batch[0]?.id === draft.id && batch[0].options[draft.view]) {
@@ -141,7 +147,7 @@ export function Training(){
  function choices(title:string,values:string[],keys:string[],selected:string,onSelect:(s:string)=>void){
    return <fieldset><legend>{title}</legend>{values.map((s,i)=><button key={s} aria-pressed={selected===s} onClick={()=>onSelect(s)}>{s} <kbd>{keys[i]}</kbd></button>)}</fieldset>
  }
- return <>{navigation}<main><h1>训练工作台</h1>
+ return <>{navigation}<main><h1>训练工作台{recentOnly?" · 最近 48 小时":""}</h1>
  {views.map(v=>{const count=counts[v];return count&&<div key={v}><strong>{v}</strong> · 今日已标 {count.today} · 累计 {count.total} · 距 300 条还差 {count.remaining} 条　<a href={"/api/train/export?perspective="+encodeURIComponent(v)} download={"标注-"+v+".json"}>导出{v}标注</a>{count.ready&&<p className="ready" role="status">{v} · 已可开始 P6b 排序模型训练</p>}</div>})}
  {stats&&<details open={!item?.reports}><summary>标注均衡度</summary><section aria-label="标注均衡度"><h2>{view}标注均衡度</h2>
  <p>{labels.map(s=>s+" "+stats.counts[s]+" 条").join("　·　")}</p>
