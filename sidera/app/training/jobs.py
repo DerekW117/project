@@ -80,8 +80,8 @@ def schedule(engine, gateway):
     now = datetime.now(UTC)
     for name, fn, args, minutes, delay in [
         ("collect", poll, [engine], 12, 3), ("wallstreet_backfill", backfill, [engine], 60, 12),
-        ("training_scores_us", score_batch, [engine, gateway, "美股"], 1, 2),
-        ("training_scores_cn", score_batch, [engine, gateway, "中国市场"], 1, 30),
+        ("training_scores_us", score_batch, [engine, gateway, "美股"], 5, 2),
+        ("training_scores_cn", score_batch, [engine, gateway, "中国市场"], 5, 30),
         ("training_milestone", notify_ready, [engine, "美股"], 1, 5),
         ("training_milestone_cn", notify_ready, [engine, "中国市场"], 1, 8),
         ("training_shortlist", curate, [engine, gateway], 2, 20),

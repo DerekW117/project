@@ -67,7 +67,7 @@ def today():
 
 
 def usage(db, day: date):
-    start = datetime.combine(day, time.min, BJ)
+    start = datetime.combine(day, time.min, BJ).astimezone(UTC)
     stmt = select(LLMCall.model, func.count(LLMCall.id), func.sum(LLMCall.cost),
                   func.sum(LLMCall.input_tokens), func.sum(LLMCall.output_tokens)).where(
         LLMCall.called_at >= start, LLMCall.called_at < start + timedelta(days=1)).group_by(LLMCall.model)
@@ -82,6 +82,22 @@ def cost(cfg, inputs, outputs):
     return (inputs * cfg["input_rate"] + outputs * cfg["output_rate"]) / 1_000_000
 
 
+def daily_budget(db, day):
+    spent = sum(x["cost"] for x in usage(db, day))
+    return float(value(db, "daily_limit", "1")), spent
+
+
+def check_training_budget(db, day, limit, spent, ceiling):
+    # Both markets and all outstanding reservations share one Beijing-day cap.
+    start = datetime.combine(day, time.min, BJ).astimezone(UTC)
+    scores = db.exec(select(func.sum(LLMCall.cost)).where(
+        LLMCall.task == "news_score", LLMCall.called_at >= start,
+        LLMCall.called_at < start + timedelta(days=1))).one() or 0
+    remaining = min(limit - spent, limit / 2 - scores)
+    if remaining <= 0 or ceiling > remaining:
+        raise BudgetExceeded("今日训练打分或总预算不足，已暂停打分")
+
+
 def reserve(engine, task, provider, prompt, max_tokens):
     cfg = MODELS[provider]
     # UTF-8 byte length bounds text token count; allow for the one-message envelope.
@@ -89,8 +105,10 @@ def reserve(engine, task, provider, prompt, max_tokens):
     with Session(engine) as db:
         db.exec(text("BEGIN IMMEDIATE"))
         at = datetime.now(UTC)
-        spent = sum(x["cost"] for x in usage(db, at.astimezone(BJ).date()))
-        limit = float(value(db, "daily_limit", "1"))
+        day = at.astimezone(BJ).date()
+        limit, spent = daily_budget(db, day)
+        if task == "news_score":
+            check_training_budget(db, day, limit, spent, ceiling)
         if provider != "qwen" and (spent >= limit or spent + ceiling > limit):
             raise BudgetExceeded("今日剩余额度不足，已暂停本次云端调用")
         row = LLMCall(task=task,model=cfg["model"],called_at=at,input_tokens=0,output_tokens=0,cost=ceiling,

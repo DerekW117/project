@@ -6,6 +6,7 @@ from pydantic import BaseModel, Field
 from sqlalchemy import func
 from sqlmodel import Session, select
 
+from app.providers.llm.storage import BudgetExceeded, check_training_budget, daily_budget, today
 from app.markets import VIEWS, preferred
 from .preferences import Preferences
 from app.db.models import Feedback, NewsItem, Source, TrainingScore
@@ -39,6 +40,12 @@ def unlabelled(perspective):
 
 async def score_batch(engine, gateway, perspective="美股"):
     with Session(engine) as db:
+        # Cheap early stop. reserve() rechecks atomically with the actual prompt.
+        day = today()
+        try:
+            check_training_budget(db, day, *daily_budget(db, day), ceiling=0)
+        except BudgetExceeded:
+            return
         base = select(NewsItem).where(unlabelled(perspective), ~select(TrainingScore.news_item_id).where(
             TrainingScore.news_item_id == NewsItem.id, TrainingScore.perspective == perspective).exists())
         # Include historical seeds as well as current leads.
@@ -47,7 +54,11 @@ async def score_batch(engine, gateway, perspective="美股"):
         if not recent:
             return
         items = recent + seeds
-    await score_items(engine, gateway, items, perspective)
+    try:
+        await score_items(engine, gateway, items, perspective)
+    except BudgetExceeded:
+        # Leave the batch unscored for a future interval.
+        return
 
 
 async def score_items(engine, gateway, items, perspective="美股"):
@@ -76,12 +87,20 @@ async def rescore(engine, gateway, since, perspective="美股", size=8, workers=
     chunks = [items[i:i+size] for i in range(0, len(items), size)]
     gate = asyncio.Semaphore(workers)
     done = failed = 0
+    exhausted = False
 
     async def one(chunk):
-        nonlocal done, failed
+        nonlocal done, failed, exhausted
         async with gate:
+            if exhausted:
+                failed += len(chunk)
+                return
             try:
                 await score_items(engine, gateway, chunk, perspective)
+            except BudgetExceeded as exc:
+                exhausted = True
+                failed += len(chunk)
+                progress(str(exc))
             except Exception as exc:  # one bad batch must not stop the rest
                 failed += len(chunk)
                 progress(f"{perspective} 一批 {len(chunk)} 条失败：{type(exc).__name__} {exc}")

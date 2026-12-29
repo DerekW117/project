@@ -82,7 +82,11 @@ class Gateway:
                     last = ModelFailure("模型请求超时")
                     if retry == 0:
                         continue
-                except (BudgetExceeded, ModelFailure) as exc:
+                except BudgetExceeded as exc:
+                    if task == "news_score":
+                        raise
+                    last = exc
+                except ModelFailure as exc:
                     last = exc
                 break
         raise last or ModelFailure("没有可用模型")

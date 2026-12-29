@@ -1,0 +1,105 @@
+import asyncio
+from concurrent.futures import ThreadPoolExecutor
+from datetime import UTC, datetime
+from threading import Barrier
+
+import pytest
+from sqlmodel import Session
+
+from app.db.connection import engine_for
+from app.db.models import LLMCall, Setting
+from app.providers.llm import storage as ledger
+from app.providers.llm.gateway import Gateway
+from app.training.jobs import schedule
+
+
+@pytest.fixture
+def engine(tmp_path):
+    db = engine_for(tmp_path / "ledger.db")
+    for table in (Setting, LLMCall):
+        table.__table__.create(db)
+    yield db
+    db.dispose()
+
+
+def test_intervals(engine):
+    async def check():
+        scheduler = schedule(engine, None)
+        try:
+            for market in ("us", "cn"):
+                assert scheduler.get_job("training_scores_" + market).trigger.interval.total_seconds() == 300
+            assert scheduler.get_job("collect").trigger.interval.total_seconds() == 720
+        finally:
+            scheduler.shutdown(wait=False)
+    asyncio.run(check())
+
+
+def test_concurrent_markets_share_half_and_release_failure(engine):
+    amount = ledger.cost(ledger.MODELS["deepseek"], 129, 128)
+    with Session(engine) as db, db.begin():
+        ledger.save(db, "daily_limit", str(amount * 2))
+    barrier = Barrier(2)
+
+    def reserve(_):
+        barrier.wait()
+        try:
+            return ledger.reserve(engine, "news_score", "deepseek", "a", 128)
+        except ledger.BudgetExceeded:
+            return None
+
+    with ThreadPoolExecutor(2) as pool:
+        ids = list(pool.map(reserve, ("美股", "中国市场")))
+    assert ids.count(None) == 1
+    ledger.finish(engine, next(i for i in ids if i), 1, False, "failed")
+    ledger.reserve(engine, "news_score", "deepseek", "a", 128)
+    ledger.reserve(engine, "digest", "deepseek", "a", 128)
+    with pytest.raises(ledger.BudgetExceeded):
+        ledger.reserve(engine, "digest", "deepseek", "a", 128)
+
+
+def test_beijing_reset_and_global_limit(engine, monkeypatch):
+    class Clock(datetime):
+        instant = datetime(2026, 12, 29, 15, 59, 59, tzinfo=UTC)
+
+        @classmethod
+        def now(cls, tz):
+            return cls.instant.astimezone(tz)
+
+    monkeypatch.setattr(ledger, "datetime", Clock)
+    amount = ledger.cost(ledger.MODELS["deepseek"], 129, 128)
+    with Session(engine) as db, db.begin():
+        ledger.save(db, "daily_limit", str(amount * 2))
+    ledger.reserve(engine, "news_score", "deepseek", "a", 128)
+    with pytest.raises(ledger.BudgetExceeded):
+        ledger.reserve(engine, "news_score", "qwen", "a", 128)
+    Clock.instant = datetime(2026, 12, 29, 16, tzinfo=UTC)
+    with Session(engine) as db:
+        assert ledger.usage(db, ledger.today()) == []
+    ledger.reserve(engine, "digest", "deepseek", "aa", 128)
+    with pytest.raises(ledger.BudgetExceeded):
+        ledger.reserve(engine, "news_score", "deepseek", "a", 128)
+    ledger.reserve(engine, "news_score", "deepseek", "a", 1)
+
+
+def test_stop_without_fallback(engine, monkeypatch):
+    gateway = Gateway(engine)
+    calls = []
+
+    async def blocked(provider, *args):
+        calls.append(provider)
+        raise ledger.BudgetExceeded()
+
+    monkeypatch.setattr(gateway, "attempt", blocked)
+    monkeypatch.setattr("app.training.scoring.examples", lambda *_: "")
+    with pytest.raises(ledger.BudgetExceeded):
+        asyncio.run(gateway.run("news_score", "test", perspective="中国市场"))
+    assert calls == ["deepseek"]
+
+
+def test_zero_budget_skips_both_queues(engine):
+    from app.training.scoring import score_batch
+    with Session(engine) as db, db.begin():
+        ledger.save(db, "daily_limit", "0")
+    # This fixture intentionally has no news tables or gateway.
+    for view in ("美股", "中国市场"):
+        asyncio.run(score_batch(engine, None, view))
