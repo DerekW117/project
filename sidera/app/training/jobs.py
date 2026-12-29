@@ -1,5 +1,6 @@
 import asyncio
 import json
+import logging
 from datetime import UTC, datetime, time, timedelta
 
 import httpx
@@ -90,4 +91,7 @@ def schedule(engine, gateway):
         scheduler.add_job(fn, "interval", id=name, args=args, minutes=minutes,
                           next_run_time=now + timedelta(seconds=delay))
     scheduler.start()
+    for job in scheduler.get_jobs():
+        if job.id.startswith("training_scores_"):
+            logging.getLogger("uvicorn.error").info("%s interval=%ss", job.id, job.trigger.interval.total_seconds())
     return scheduler

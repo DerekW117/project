@@ -289,3 +289,85 @@ def test_earnings_early_cutoff_and_profit_rows():
     data = dict(metrics=[dict(name=name,actual=n,unit="亿美元",ref=1)
                          for name,n in [("净利润","12"),("营业利润","18"),("云业务营收","25")]],outlook=[],call=[])
     assert [m["name"] for m in checked_earnings(data,[row])["metrics"]] == ["净利润","营业利润"]
+
+
+def test_rolling_batches_exclude_seeds(client, monkeypatch):
+    from app.training.scoring import coverage
+    engine = app.state.engine
+    now = datetime.now(UTC)
+    with Session(engine) as db, db.begin():
+        for i in range(5, 29):
+            db.add(NewsItem(title=str(i), source_id=1, url=f"https://www.cls.cn/{i}", language="zh",
+                            published_at=now-timedelta(hours=25 if i == 28 else 1), fetched_at=now))
+    batches = []
+
+    async def respond(provider, prompt, task, limit):
+        ids = list(map(int, json.loads(next(line for line in prompt.splitlines() if line.startswith("{")))))
+        batches.append(ids)
+        return {"text":json.dumps([dict(id=i,importance=4,confidence=.9,impact="") for i in ids]),"model":"fake"}
+
+    monkeypatch.setattr(app.state.gateway, "attempt", respond)
+    asyncio.run(score_batch(engine, app.state.gateway))
+    assert list(map(len, batches)) == [8, 8, 8]
+    assert 28 not in sum(batches, [])
+    with Session(engine) as db:
+        assert coverage(db, "美股", now)[:2] == (27, 3)
+        assert coverage(db, "中国市场", now)[:2] == (27, 27)
+
+
+def test_balanced_examples():
+    from app.training.scoring import balanced
+    from collections import Counter
+    rows = [(Feedback(label=label), "") for label in ("有用","没用","应该排更前") for _ in range(50)]
+    chosen = balanced(rows)
+    assert sorted(Counter(f.label for f, _ in chosen).values()) == [13, 13, 14]
+
+
+def test_stop_catchup_when_remaining_at_ten_percent(client, monkeypatch):
+    from app.training.scoring import score_batch
+    engine = app.state.engine
+    now = datetime.now(UTC)
+    with Session(engine) as db, db.begin():
+        for i in range(5, 11):
+            db.add(NewsItem(title=str(i), source_id=1, url=f"https://www.cls.cn/{i}", language="zh",
+                            published_at=now, fetched_at=now))
+        db.flush()
+        db.add(TrainingScore(news_item_id=1, perspective="美股", importance=1, confidence=.8,
+                             impact="", model="fake", scored_at=now))
+    batches = []
+
+    async def score(engine, gateway, items, perspective):
+        batches.append(len(items))
+        with Session(engine) as db, db.begin():
+            for item in items:
+                db.add(TrainingScore(news_item_id=item.id, perspective=perspective, importance=1,
+                                     confidence=.8, impact="", model="fake", scored_at=now))
+
+    monkeypatch.setattr("app.training.scoring.score_items", score)
+    asyncio.run(score_batch(engine, None))
+    assert batches == [8]
+
+
+def test_cloud_china_retains_baseline_local_fits_context(client, monkeypatch):
+    from app.providers.llm.gateway import ModelFailure
+    with Session(app.state.engine) as db, db.begin():
+        for i in range(1, 46):
+            if i > 4:
+                db.add(NewsItem(id=i, title=str(i), source_id=1, url=f"https://www.cls.cn/{i}", language="zh",
+                                published_at=datetime.now(UTC), fetched_at=datetime.now(UTC)))
+        db.flush()
+        for i in range(1, 46):
+            db.add(Feedback(news_item_id=i, label="有用", perspective="中国市场", rating=4,
+                            transcript="行业", created_at=datetime.now(UTC)))
+    sizes = []
+
+    async def respond(provider, prompt, task, limit):
+        sizes.append((provider, len(json.loads(prompt.splitlines()[-1]))))
+        if provider == "deepseek":
+            raise ModelFailure("mock")
+        return {"text":"ok"}
+
+    gateway = app.state.gateway
+    monkeypatch.setattr(gateway, "attempt", respond)
+    asyncio.run(gateway.run("news_score", "test", perspective="中国市场"))
+    assert sizes == [("deepseek", 45), ("qwen", 40)]

@@ -87,15 +87,24 @@ def daily_budget(db, day):
     return float(value(db, "daily_limit", "1")), spent
 
 
-def check_training_budget(db, day, limit, spent, ceiling):
+def released_budget(at, limit):
+    """Release 30 minutes up front, then accrue by Beijing wall time."""
+    local = at.astimezone(BJ)
+    seconds = (local - datetime.combine(local.date(), time.min, BJ)).total_seconds()
+    return limit * 0.5 * min(1.0, (seconds + 1800) / 86400)
+
+
+def check_training_budget(db, at, limit, spent, ceiling):
+    day = at.astimezone(BJ).date()
     # Both markets and all outstanding reservations share one Beijing-day cap.
     start = datetime.combine(day, time.min, BJ).astimezone(UTC)
     scores = db.exec(select(func.sum(LLMCall.cost)).where(
         LLMCall.task == "news_score", LLMCall.called_at >= start,
         LLMCall.called_at < start + timedelta(days=1))).one() or 0
-    remaining = min(limit - spent, limit / 2 - scores)
+    remaining = min(limit - spent, released_budget(at, limit) - scores)
     if remaining <= 0 or ceiling > remaining:
-        raise BudgetExceeded("今日训练打分或总预算不足，已暂停打分")
+        raise BudgetExceeded("当前已释放的训练额度或总预算不足，已暂停打分")
+    return remaining
 
 
 def reserve(engine, task, provider, prompt, max_tokens):
@@ -108,7 +117,7 @@ def reserve(engine, task, provider, prompt, max_tokens):
         day = at.astimezone(BJ).date()
         limit, spent = daily_budget(db, day)
         if task == "news_score":
-            check_training_budget(db, day, limit, spent, ceiling)
+            check_training_budget(db, at, limit, spent, ceiling)
         if provider != "qwen" and (spent >= limit or spent + ceiling > limit):
             raise BudgetExceeded("今日剩余额度不足，已暂停本次云端调用")
         row = LLMCall(task=task,model=cfg["model"],called_at=at,input_tokens=0,output_tokens=0,cost=ceiling,

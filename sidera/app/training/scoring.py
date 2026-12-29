@@ -1,12 +1,13 @@
 import asyncio
 import json
-from datetime import UTC, datetime
+import logging
+from datetime import UTC, datetime, timedelta
 from itertools import zip_longest
 from pydantic import BaseModel, Field
 from sqlalchemy import func
 from sqlmodel import Session, select
 
-from app.providers.llm.storage import BudgetExceeded, check_training_budget, daily_budget, today
+from app.providers.llm.storage import BudgetExceeded, check_training_budget, daily_budget, BJ
 from app.markets import VIEWS, preferred
 from .preferences import Preferences
 from app.db.models import Feedback, NewsItem, Source, TrainingScore
@@ -19,46 +20,70 @@ class Judgment(BaseModel):
     impact: str = Field(max_length=200)
 
 
-EXAMPLE_LIMIT = 150
+EXAMPLE_LIMIT = 40
 
 
-def examples(engine, perspective="美股"):
-    """Every label of this desk, reasons first, so plain ticks also shape the score."""
+def balanced(rows, limit=EXAMPLE_LIMIT):
+    """Preserve the reason-first order within each label, borrowing unused slots."""
+    groups = {}
+    for f, title in rows:
+        groups.setdefault(f.label, []).append((f, title))
+    return [item for level in zip_longest(*groups.values()) for item in level if item][:limit]
+
+
+def example_text(rows):
+    return json.dumps([dict(title=t[:80], label=f.label, rating=f.rating,
+                            **({"reason": f.transcript.strip()[:200]} if (f.transcript or "").strip() else {}))
+                       for f,t in rows], ensure_ascii=False)
+
+
+def examples(engine, perspective="美股", *, preserve_baseline=False):
     has_reason = func.length(func.trim(func.coalesce(Feedback.transcript, ""))) > 0
     with Session(engine) as db:
         rows = db.exec(select(Feedback, NewsItem.title).join(NewsItem, Feedback.news_item_id == NewsItem.id)
                        .where(Feedback.perspective == perspective)
-                       .order_by(has_reason.desc(), Feedback.created_at.desc()).limit(EXAMPLE_LIMIT)).all()
-        return json.dumps([dict(title=t[:80], label=f.label, rating=f.rating,
-                                **({"reason": f.transcript.strip()[:200]} if (f.transcript or "").strip() else {}))
-                           for f,t in rows], ensure_ascii=False)
+                       .order_by(has_reason.desc(), Feedback.created_at.desc(), Feedback.id.desc())).all()
+        # Chinese cloud scoring kept the baseline after two holdout regressions.
+        return example_text(rows[:150] if preserve_baseline else balanced(rows))
 
 
 def unlabelled(perspective):
     return ~select(Feedback.id).where(Feedback.news_item_id == NewsItem.id, Feedback.perspective == perspective).exists()
 
 
+def coverage(db, perspective, now):
+    """Unlabelled candidates published in the last 24h, by training perspective."""
+    recent = select(NewsItem).where(unlabelled(perspective),
+        NewsItem.published_at.between(now - timedelta(hours=24), now))
+    missing = recent.where(~select(TrainingScore.news_item_id).where(
+        TrainingScore.news_item_id == NewsItem.id, TrainingScore.perspective == perspective).exists())
+    total = db.exec(select(func.count()).select_from(recent.subquery())).one()
+    pending = db.exec(select(func.count()).select_from(missing.subquery())).one()
+    return total, pending, missing
+
+
 async def score_batch(engine, gateway, perspective="美股"):
-    with Session(engine) as db:
-        # Cheap early stop. reserve() rechecks atomically with the actual prompt.
-        day = today()
+    # Never let old seeds compete with the rolling 24h queue. Manual replay
+    # remains available for historical samples through rescore().
+    for index in range(3):
+        with Session(engine) as db:
+            now = datetime.now(UTC)
+            day = now.astimezone(BJ).date()
+            try:
+                check_training_budget(db, now, *daily_budget(db, day), ceiling=0)
+            except BudgetExceeded:
+                return
+            total, pending, missing = coverage(db, perspective, now)
+            if not index:
+                logging.getLogger("uvicorn.error").info(
+                    "training coverage %s %s pending24h=%d/%d", now.isoformat(), perspective, pending, total)
+            if not pending or (index and pending * 10 <= total):
+                return
+            items = db.exec(missing.order_by(NewsItem.published_at.desc(), NewsItem.id.desc()).limit(8)).all()
         try:
-            check_training_budget(db, day, *daily_budget(db, day), ceiling=0)
+            await score_items(engine, gateway, items, perspective)
         except BudgetExceeded:
             return
-        base = select(NewsItem).where(unlabelled(perspective), ~select(TrainingScore.news_item_id).where(
-            TrainingScore.news_item_id == NewsItem.id, TrainingScore.perspective == perspective).exists())
-        # Include historical seeds as well as current leads.
-        recent = db.exec(base.order_by(NewsItem.published_at.desc()).limit(6)).all()
-        seeds = db.exec(base.where(NewsItem.cluster_id.is_not(None)).order_by(NewsItem.id).limit(2)).all()
-        if not recent:
-            return
-        items = recent + seeds
-    try:
-        await score_items(engine, gateway, items, perspective)
-    except BudgetExceeded:
-        # Leave the batch unscored for a future interval.
-        return
 
 
 async def score_items(engine, gateway, items, perspective="美股"):

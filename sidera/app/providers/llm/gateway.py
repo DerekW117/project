@@ -63,15 +63,21 @@ class Gateway:
         if not exact and task in CONFIG.get("task_guidance", {}):
             guidance_key = "news_score_cn" if task == "news_score" and perspective == "中国市场" else task
             prompt = CONFIG["task_guidance"][guidance_key] + "\n\n" + prompt
+        score_prompt = None
         if task == "news_score" and not exact:
             from app.training.scoring import examples
-            prompt += ("\n用户的人工标注。按其中体现的偏好打分：与「没用」同类的新闻（同一类地区、行业、公司规模或题材）给 1–2 分，"
-                       "与「有用」「应该排更前」同类的给高分，有理由时以理由为准。\n" + examples(self.engine, perspective))
+            score_prompt = prompt + ("\n用户的人工标注。按其中体现的偏好打分：与「没用」同类的新闻（同一类地区、行业、公司规模或题材）给 1–2 分，"
+                       "与「有用」「应该排更前」同类的给高分，有理由时以理由为准。\n")
         providers = [primary]
         if not exact and primary != CONFIG["fallback"]:
             providers.append(CONFIG["fallback"])
         last = None
         for provider in providers:
+            if score_prompt is not None:
+                if perspective == "中国市场" and provider != "qwen":
+                    prompt = score_prompt + examples(self.engine, perspective, preserve_baseline=True)
+                else:
+                    prompt = score_prompt + examples(self.engine, perspective)
             for retry in range(2):
                 try:
                     result = await self.attempt(provider, prompt, task, 128 if exact else 1024)
