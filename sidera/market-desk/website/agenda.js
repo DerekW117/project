@@ -79,6 +79,7 @@ export async function agenda(f,{el,button,link,local,save,show}){
     x.symbol=list.find(s=>x.title.toUpperCase().split(/[^A-Z0-9-]+/).includes(s.split('.')[0])||names.some(y=>y.code===s&&y.name&&x.title.includes(y.name)))
     if(['投资者大会','解禁','财报','股东大会'].includes(x.kind)&&!x.symbol)continue
    }
+   if(x.kind==='财报'&&!x.manual&&/\.(SS|SZ|BJ)$/.test(x.symbol)&&!list.includes(x.symbol))continue
    const k=x.date+(x.symbol||'')+(['财报','解禁'].includes(x.kind)&&x.symbol&&!x.manual?x.kind:x.title.replace(/\W/g,'').slice(0,80)+x.title.replace(/[^一-龥]/g,'').slice(-20))
    if(seen.has(k))continue
    seen.add(k);rows.push(describe(x,list,names))
@@ -230,7 +231,7 @@ export async function agenda(f,{el,button,link,local,save,show}){
   const state=el('p',aiState||'让本机 Sidera 从已抓取的新闻里找未来日期，补充公司活动。需在运行后端的 Mac 上使用。');state.setAttribute('role','status')
   foot.replaceChildren(el('summary','数据说明与补充'+(warnings.size?' · '+warnings.size+' 项数据暂缺':'')),state,acts)
   if(warnings.size){const ul=el('ul');for(const w of warnings)ul.append(el('li',w));foot.append(ul)}
-  foot.append(el('p','「重点」指非农、CPI、PCE、美联储利率决议、英伟达 GTC、Computex、全国两会等重大会议、重要突发事件，以及自选股的财报、投资者大会和解禁。标「预计」的日期可能调整。宏观数据为北京时间；财报和休市按交易所当地日期，美股盘后对应北京时间次日凌晨。'))
+  foot.append(el('p','A 股财报只展示自选股。「重点」指非农、CPI、PCE、美联储利率决议、英伟达 GTC、Computex、全国两会等重大会议、重要突发事件，以及自选股的财报、投资者大会和解禁。标「预计」的日期可能调整。宏观数据为北京时间；财报和休市按交易所当地日期，美股盘后对应北京时间次日凌晨。'))
   foot.open=open
  }
  render()

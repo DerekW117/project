@@ -93,7 +93,7 @@ async function cnDates(codes,unlock){
  const query=new URLSearchParams({reportName:unlock?'RPT_LIFT_STAGE':'RPT_PUBLIC_BS_APPOIN',columns:'ALL',pageSize:'200',sortColumns:field,sortTypes:'1',filter:'(SECURITY_CODE in ('+codes.map(c=>'"'+c.slice(0,6)+'"').join(',')+'))('+field+">='"+beijing(Date.now()).slice(0,10)+"')"})
  const r=await read('https://datacenter-web.eastmoney.com/api/data/v1/get?'+query,3600)
  if(r.code===9201)return [];if(!r.success)throw Error()
- return (r.result?.data||[]).map(x=>({symbol:stockCode(x.SECURITY_CODE),date:x[field].slice(0,10),kind:unlock?'解禁':'财报',title:x.SECURITY_NAME_ABBR+' · '+(unlock?x.FREE_SHARES_TYPE+'解禁':x.REPORT_TYPE_NAME),info:'预计 · A 股',url:unlock?'https://data.eastmoney.com/dxf/detail/'+x.SECURITY_CODE+'.html':'https://data.eastmoney.com/bbsj/'+x.SECURITY_CODE+'.html'}))
+ return (r.result?.data||[]).filter(x=>codes.includes(stockCode(String(x.SECURITY_CODE)))).map(x=>({symbol:stockCode(String(x.SECURITY_CODE)),date:x[field].slice(0,10),kind:unlock?'解禁':'财报',title:x.SECURITY_NAME_ABBR+' · '+(unlock?x.FREE_SHARES_TYPE+'解禁':x.REPORT_TYPE_NAME),info:'预计 · A 股',url:unlock?'https://data.eastmoney.com/dxf/detail/'+x.SECURITY_CODE+'.html':'https://data.eastmoney.com/bbsj/'+x.SECURITY_CODE+'.html'}))
 }
 async function calendarFor(list,include){
  const items=[],warnings=[]

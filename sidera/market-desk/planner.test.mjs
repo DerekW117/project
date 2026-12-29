@@ -31,3 +31,19 @@ test('exact symbols only and Beijing timestamps with DST',async t=>{
  assert.ok(pending.some(x=>x[3]==='党的二十一大'))
  assert.ok(items.some(x=>x.date==='2027-01-28'&&x.title.includes('利率')))
 })
+
+test('A-share earnings require an exact watchlist match even if the source returns extra rows',async t=>{
+ const stocks=['600519','300750','920001','688981']
+ t.mock.method(globalThis,'fetch',async url=>{
+  if(!url.includes('eastmoney'))return new Response('',{status:503})
+  return Response.json({success:true,result:{data:stocks.map(SECURITY_CODE=>({
+   SECURITY_CODE,SECURITY_NAME_ABBR:SECURITY_CODE,APPOINT_PUBLISH_DATE:'2027-04-20',
+   REPORT_TYPE_NAME:'年报',FREE_DATE:'2027-04-21',FREE_SHARES_TYPE:'限售股'
+  }))}})
+ })
+ const cn=async codes=>(await get('events?codes='+codes)).items
+  .filter(x=>x.kind==='财报'&&/\.(SS|SZ|BJ)$/.test(x.symbol)).map(x=>x.symbol)
+ assert.deepEqual(await cn(''),[])
+ assert.deepEqual(await cn('600519,300750,920001'),['600519.SS','300750.SZ','920001.BJ'])
+ assert.deepEqual(await cn('300750'),['300750.SZ'])
+})
