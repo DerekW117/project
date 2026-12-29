@@ -97,7 +97,7 @@ async function cnDates(codes,unlock){
 }
 async function calendarFor(list,include){
  const items=[],warnings=[]
- const add=(date,kind,title,info,url,symbol)=>items.push({date,kind,title,info,url,symbol})
+ const add=(date,kind,title,info,url,symbol,end)=>items.push({date,kind,title,info,url,symbol,end})
  if(include){
   for(const [date,clock,k] of dates.bls){
    const bj=beijing(eastern(date,clock))
@@ -116,8 +116,8 @@ async function calendarFor(list,include){
    }
   }
   add('2026-12-31','美联储','美联储 12 月会议纪要','03:00 北京时间','https://www.federalreserve.gov/newsevents/2026-december.htm')
-  add('2026-12-29','科技大会','摩尔线程 MUSA 开发者大会','12 月 29–30 日 · 北京','https://flash.jin10.com/detail/20261228072855085800')
-  add('2027-01-06','科技大会','CES 2027 消费电子展','1 月 6–9 日 · 拉斯维加斯','https://www.ces.tech/About-CES/About-CES')
+  add('2026-12-29','科技大会','摩尔线程 MUSA 开发者大会','12 月 29–30 日 · 北京','https://flash.jin10.com/detail/20261228072855085800',undefined,'2026-12-30')
+  add('2027-01-06','科技大会','CES 2027 消费电子展','1 月 6–9 日 · 拉斯维加斯','https://www.ces.tech/About-CES/About-CES',undefined,'2027-01-09')
   for(const [market,days,url] of dates.sessions)for(const [day,desc] of Object.entries(days))
     add(day,'交易日历',market+' · '+desc,'交易所当地日',url)
  }

@@ -1,6 +1,6 @@
 # Sidera 开发规则
 
-每次开工先读本文件、sidera/docs/PLAN.md、sidera-agent/handoff.md 和 sidera-agent/README.md。实施以 PLAN.md 为准。沿用旧系统的来源、事件去重、Top 10 排序与影响星级规则，冲突处按新计划执行。
+每次开工先读本文件、sidera/docs/collab/TO_CODEX.md（Claude 的任务，做完在同目录 TO_CLAUDE.md 回复）、sidera/docs/PLAN.md、sidera-agent/handoff.md 和 sidera-agent/README.md。实施以 PLAN.md 为准。沿用旧系统的来源、事件去重、Top 10 排序与影响星级规则，冲突处按新计划执行。
 
 1. 新代码全部放在 sidera/。保护 sites/market-desk 和 sidera-agent 下的原有文件。P3 验收通过且 Derek 明确通知后才可修改或删除旧代码。
 2. 禁止提交任何密钥。.env 文件和 data/ 目录必须加入 .gitignore。API Key 只通过网页设置页输入，加密保存在本机，页面只显示末四位。主密钥保存在 macOS 钥匙串。

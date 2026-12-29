@@ -22,6 +22,8 @@ test('exact symbols only and Beijing timestamps with DST',async t=>{
  assert.ok(items.some(x=>x.kind==='财报'&&x.symbol==='MSFT'))
  assert.ok(items.some(x=>x.date==='2027-01-08'&&x.info.startsWith('21:30')))
  assert.ok(items.some(x=>x.date.startsWith('2027-07')&&x.info.startsWith('20:30')))
+ assert.equal(items.filter(x=>x.title.includes('非农')).length,12,'one payroll report a month')
+ assert.ok(items.some(x=>x.title.startsWith('CES')&&x.end==='2027-01-09'))
  assert.ok(items.some(x=>x.date==='2027-01-28'&&x.title.includes('PCE')))
  assert.ok(items.some(x=>x.date==='2027-01-28'&&x.title.includes('利率')))
 })
