@@ -95,7 +95,7 @@ async def search(engine,gateway):
 
 @router.api_route("/api/calendar/local", methods=["OPTIONS","POST"])
 async def calendar(request: Request):
-    if request.url.hostname!="127.0.0.1" or request.headers.get("origin")!=ORIGIN:
+    if request.url.hostname!="127.0.0.1" or request.headers.get("origin") not in (ORIGIN, "http://127.0.0.1:8765"):
         raise HTTPException(403)
     if request.method=="OPTIONS":
         return Response(status_code=204,headers=HEADERS)
@@ -110,3 +110,49 @@ async def calendar(request: Request):
                 return JSONResponse({"error":"事件补查暂不可用"},503,headers=HEADERS)
             state.calendar_until=time.monotonic()+900
         return JSONResponse(state.calendar_items,headers=HEADERS)
+
+
+@router.get("/calendar", include_in_schema=False)
+def calendar_page(request: Request):
+    """A user-initiated, same-origin fallback when the browser blocks loopback fetch."""
+    from fastapi.responses import HTMLResponse
+
+    if request.url.hostname != "127.0.0.1":
+        raise HTTPException(403)
+    return HTMLResponse("""<!doctype html><html lang="zh-CN"><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>本机日程补查 · Sidera</title>
+<style>
+body{max-width:720px;margin:5vh auto;padding:0 20px;color:#213735;font:16px/1.6 system-ui}
+h1{font-size:24px}p,small{color:#53736e}button{background:#147878;color:white;border:0;padding:10px 20px;border-radius:10px;font:inherit}
+article{padding:16px 0;border-top:1px solid #dde8e7}a{color:#007773;text-decoration:none}button:disabled{opacity:.6}
+</style>
+<small>◈ Sidera · 本机助手</small><h1>未来事件补查</h1>
+<button>开始补查</button><p role="status">优先 DeepSeek，额度不足时使用本机千问。日期以公告为准。</p><main></main>
+<script>
+const btn=document.querySelector('button'),msg=document.querySelector('p'),list=document.querySelector('main')
+btn.onclick=async()=>{
+ btn.disabled=true
+ msg.textContent='正在核对本机新闻库中的日程…'
+ try{
+  const r=await fetch('/api/calendar/local',{method:'POST',headers:{'X-Sidera-Calendar':'1'}})
+  if(!r.ok)throw Error()
+  const data=await r.json()
+  list.replaceChildren()
+  for(const e of data.events){
+   const row=document.createElement('article'),tag=document.createElement('small'),title=document.createElement('div')
+   tag.textContent=e.date+' · '+e.kind
+   title.textContent=e.title
+   row.append(tag,title)
+   if(/^https?:[/][/]/i.test(e.url)){
+    const a=document.createElement('a')
+    a.href=e.url;a.rel='noopener noreferrer';a.target='_blank';a.textContent='查看来源';row.append(a)
+   }
+   list.append(row)
+  }
+  msg.textContent=data.model+' · '+data.events.length+' 条线索 · 以公告为准'
+  if(window.opener)window.opener.postMessage({type:'sidera-calendar',data},'https://sidera-agent.chalky-bell-4891.chatgpt.site')
+ }catch{msg.textContent='本机补查未完成，请重试。'}
+ finally{btn.disabled=false}
+}
+</script></html>""", headers={"Content-Security-Policy": "default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; connect-src 'self'; frame-ancestors 'none'", "Cache-Control": "no-store"})

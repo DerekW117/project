@@ -25,3 +25,13 @@ def test_reject_other_origins():
     with pytest.raises(cal.HTTPException) as exc:
         asyncio.run(cal.calendar(SimpleNamespace(url=SimpleNamespace(hostname="127.0.0.1"),headers={"origin":"https://other.invalid"})))
     assert exc.value.status_code==403
+
+
+def test_local_calendar_requires_click_and_rejects_external_hosts():
+    def req(host):
+        return SimpleNamespace(url=SimpleNamespace(hostname=host))
+    page = cal.calendar_page(req("127.0.0.1"))
+    assert "btn.onclick" in page.body.decode()
+    assert "frame-ancestors 'none'" in page.headers["content-security-policy"]
+    with pytest.raises(cal.HTTPException):
+        cal.calendar_page(req("example.org"))

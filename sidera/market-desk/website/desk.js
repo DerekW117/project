@@ -153,16 +153,34 @@ export async function desk(f,view,{el,button,link,local,save,ask,show}){
    box.append(copy);body.append(box)
   }
  }
+ let completed=false
+ function receive(obj){
+   extra=obj.events.map(x=>({...x,ai:true,info:'新闻线索 · '+obj.model}))
+   model=obj.model
+   completed=true
+   hint.textContent='补查完成 · '+model+' · 以公告为准'
+   info.textContent=hint.textContent
+   apply()
+ }
+ const localView=button('打开本机补查页',()=>{
+   const popup=window.open('http://127.0.0.1:8765/calendar','_blank')
+   if(!popup){info.textContent='请在本机浏览器打开 http://127.0.0.1:8765/calendar';return}
+   function result(e){
+     if(e.source!==popup||e.origin!=='http://127.0.0.1:8765'||e.data?.type!=='sidera-calendar')return
+     window.removeEventListener('message',result)
+     if(root.isConnected)receive(e.data.data)
+   }
+   window.addEventListener('message',result)
+   setTimeout(()=>window.removeEventListener('message',result),300000)
+ })
  const more=button('AI 补查',async()=>{
-  more.disabled=true;hint.textContent='正在通过本机 Sidera 检索…';info.textContent='正在补查近期新闻中的明确日期…'
+  completed=false
+  more.disabled=true;hint.textContent='正在通过本机 Sidera 检索…';info.textContent='正在补查，若等待过久可打开本机补查页。'
   try{
    const r=await fetch('http://127.0.0.1:8765/api/calendar/local',{method:'POST',headers:{'X-Sidera-Calendar':'1'},signal:AbortSignal.timeout(90000)})
    if(!r.ok)throw Error()
-   const obj=await r.json()
-   extra=obj.events.map(x=>({...x,ai:true,info:'新闻线索 · '+obj.model}))
-   model=obj.model
-   hint.textContent='补查完成 · '+model+' · 以公告为准';apply()
-  }catch{hint.textContent='未能连接本机助手，请确认后端运行并允许本地网络访问。'}
+   receive(await r.json())
+  }catch{if(!completed)hint.textContent='无法直连，请点击「打开本机补查页」。'}
   finally{more.disabled=false;info.textContent=hint.textContent+' '+[...warnings].join('；')}
  })
  const manual=el('form',null,'manual'),when=el('input'),what=el('input'),type=el('select'),symbol=el('select')
@@ -173,7 +191,7 @@ export async function desk(f,view,{el,button,link,local,save,ask,show}){
  manual.onsubmit=e=>{e.preventDefault();const date=when.value;if(!what.value.trim())return
   save('calendar-custom',[...local('calendar-custom'),{id:crypto.randomUUID(),date,kind:type.value,title:what.value.trim(),symbol:symbol.value,manual:true,info:'手动添加 · 仅此浏览器'}])
   month=date.slice(0,7);selection=date;filter=false;what.value='';manual.hidden=true;apply()}
- tools.append(row(more,button(next?'查看月历':'下周事件',()=>{filter=false;show(next?'calendar':'next')}),...next?[]:[button('添加提醒',()=>{manual.hidden=!manual.hidden;when.value=selection||(month===now.slice(0,7)?now:month+'-01')})]),manual)
+ tools.append(row(more,localView,button(next?'查看月历':'下周事件',()=>{filter=false;show(next?'calendar':'next')}),...next?[]:[button('添加提醒',()=>{manual.hidden=!manual.hidden;when.value=selection||(month===now.slice(0,7)?now:month+'-01')})]),manual)
  if(!next){
   const legend=el('div',null,'legend')
   for(const t of ['重要事件','财报','自选'])legend.append(el('i',null,t),el('span',t))
