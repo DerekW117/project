@@ -120,6 +120,9 @@ class Feedback(Row, table=True):
 
 
 class LLMCall(Row, table=True):
+    origin: str | None = None
+    cache_hit: int | None = None
+    cache_miss: int | None = None
     billing_state: str = "estimated"
     __tablename__: ClassVar[str] = "llm_call"
     task: str
@@ -156,3 +159,12 @@ class TrainingScore(SQLModel, table=True):
     impact: str
     model: str
     scored_at: datetime
+
+
+class ScoreAudit(SQLModel, table=True):
+    __tablename__ = "score_audit"
+    news_item_id: int = Field(primary_key=True, foreign_key="news_item.id")
+    perspective: str = Field(primary_key=True)
+    reason: str = ""
+    failures: int = 0
+    representative: int | None = None

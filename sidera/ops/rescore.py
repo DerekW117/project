@@ -17,12 +17,15 @@ from app.training.scoring import rescore  # noqa: E402
 
 
 async def main(hours, views, workers):
+    from app.providers.llm.meter import peak
+    while peak(datetime.now(UTC)):
+        await asyncio.sleep(60)
     engine = engine_for(database_path())
     gateway = Gateway(engine)
     since = datetime.now(UTC) - timedelta(hours=hours)
     try:
         for view in views:
-            print(await rescore(engine, gateway, since, view, workers=workers), flush=True)
+            print(await rescore(engine, gateway, since, view, workers=workers, defer_peak=True), flush=True)
     finally:
         await gateway.local.close()
         engine.dispose()

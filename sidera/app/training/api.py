@@ -144,3 +144,23 @@ async def voice(request: Request):
     except (OSError, subprocess.SubprocessError) as exc:
         raise HTTPException(503, "本机 whisper.cpp 转写失败，请检查安装或输入文字") from exc
     return {"text": transcript}
+
+
+@router.get("/availability")
+def availability(request: Request):
+    from app.providers.llm.storage import value
+    with Session(request.app.state.engine) as db:
+        active = value(db, "task.news_score", "deepseek")
+    return {"paused":active=="deepseek" and request.app.state.gateway.paused("deepseek")}
+
+
+@router.post("/curate")
+async def refresh_shortlist(request: Request, manual: bool = False):
+    from .selection import curate
+    from app.providers.llm.gateway import ModelFailure
+    from app.providers.llm.storage import BudgetExceeded
+    try:
+        message = await curate(request.app.state.engine, request.app.state.gateway, manual)
+    except (ModelFailure, BudgetExceeded, ValueError):
+        message = "本轮选题未完成，保留原队列"
+    return {"message":message}

@@ -56,4 +56,14 @@ function App(){
     <tbody>{usage.models.map(m=><tr key={m.model}><td>{m.model}</td><td>{m.calls}</td><td>{m.input}</td><td>{m.output}</td><td>{m.cost.toFixed(6)}</td></tr>)}</tbody></table></div>:<p>所选日期暂无调用记录。</p>}</section></>:<p>正在读取设置…</p>}
     {msg&&<div className="toast" role="status">{msg}<button onClick={()=>setMsg("")}>关闭</button></div>}</main></>
 }
-createRoot(document.getElementById("root")!).render(location.pathname.startsWith("/train")?<Training/>:<App/>);
+function ServiceNotice(){
+  const [paused,setPaused]=useState(false);
+  useEffect(()=>{
+    const update=()=>api<{paused:boolean}>("train/availability").then(x=>setPaused(x.paused)).catch(()=>{});
+    void update();
+    const timer=setInterval(update,30000);
+    return ()=>clearInterval(timer);
+  },[]);
+  return paused?<div role="status" className="notice">DeepSeek 不可用，当前由本机千问打分</div>:null
+}
+createRoot(document.getElementById("root")!).render(<><ServiceNotice/>{location.pathname.startsWith("/train")?<Training/>:<App/>}</>);

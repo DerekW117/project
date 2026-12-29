@@ -6,6 +6,7 @@ from cryptography.fernet import Fernet
 from sqlalchemy import func, text
 from sqlmodel import Session, select
 
+from .meter import flash_cost, origin
 from app.db.connection import ROOT
 from app.db.models import LLMCall, Setting
 
@@ -120,7 +121,7 @@ def reserve(engine, task, provider, prompt, max_tokens):
             check_training_budget(db, at, limit, spent, ceiling)
         if provider != "qwen" and (spent >= limit or spent + ceiling > limit):
             raise BudgetExceeded("今日剩余额度不足，已暂停本次云端调用")
-        row = LLMCall(task=task,model=cfg["model"],called_at=at,input_tokens=0,output_tokens=0,cost=ceiling,
+        row = LLMCall(origin=origin.get() or task, task=task,model=cfg["model"],called_at=at,input_tokens=0,output_tokens=0,cost=ceiling,
                       elapsed_ms=0,success=False,billing_state="reserved")
         db.add(row)
         db.commit()
@@ -132,8 +133,14 @@ def finish(engine, call_id, elapsed, success, state, counts=None, cfg=None):
         row = db.get(LLMCall, call_id)
         row.elapsed_ms, row.success, row.billing_state = elapsed, success, state
         if counts is not None:
-            row.input_tokens, row.output_tokens = counts
-            row.cost = cost(cfg, *counts)
+            row.input_tokens, row.output_tokens = counts[:2]
+            row.cost = cost(cfg, *counts[:2])
+            if row.model == "deepseek-flash":
+                hits = counts[2] if len(counts) > 2 else None
+                if hits is not None and 0 <= hits <= row.input_tokens:
+                    row.cache_hit, row.cache_miss = hits, row.input_tokens - hits
+                row.cost = flash_cost(row.called_at, row.cache_hit or 0,
+                                      row.input_tokens - (row.cache_hit or 0), row.output_tokens)
         elif state == "failed":
             row.cost = 0
         db.add(row)

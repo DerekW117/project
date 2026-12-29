@@ -362,7 +362,7 @@ def test_cloud_china_retains_baseline_local_fits_context(client, monkeypatch):
     sizes = []
 
     async def respond(provider, prompt, task, limit):
-        sizes.append((provider, len(json.loads(prompt.splitlines()[-1]))))
+        sizes.append((provider, len(json.loads(next(line for line in prompt.splitlines() if line.startswith("["))))))
         if provider == "deepseek":
             raise ModelFailure("mock")
         return {"text":"ok"}
@@ -371,3 +371,81 @@ def test_cloud_china_retains_baseline_local_fits_context(client, monkeypatch):
     monkeypatch.setattr(gateway, "attempt", respond)
     asyncio.run(gateway.run("news_score", "test", perspective="中国市场"))
     assert sizes == [("deepseek", 45), ("qwen", 40)]
+
+
+def test_partial_scores_reuse_and_retries(client, monkeypatch):
+    from app.db.models import ScoreAudit
+    from app.training.pool import plan
+    from app.training.scoring import score_items
+    engine=app.state.engine
+    with Session(engine) as db, db.begin():
+        db.get(NewsItem,2).title=db.get(NewsItem,1).title
+        db.get(NewsItem,3).title="小公司股价涨停"
+        db.get(NewsItem,4).title="英伟达股价涨停"
+    _, rows=plan(engine,"美股",datetime.now(UTC))
+    assert len(rows)==2
+    leader=next(n for n in rows if n.id==4)
+    rep=next(n for n in rows if n.id!=4)
+    async def partial(*a,**kw):
+        return {"text":json.dumps([dict(id=rep.id,importance=4,confidence=.9,impact=""),dict(id=4,importance=9)]),"model":"fake"}
+    monkeypatch.setattr(app.state.gateway,"run",partial)
+    for i in range(3):
+        asyncio.run(score_items(engine,app.state.gateway,rows if i==0 else [leader]))
+    assert not plan(engine,"美股",datetime.now(UTC))[1]
+    with Session(engine) as db:
+        assert db.get(ScoreAudit,(4,"美股")).failures==3
+        assert db.get(ScoreAudit,(3,"美股")).reason=="行情综述"
+        assert db.get(TrainingScore,(1,"美股")).importance==db.get(TrainingScore,(2,"美股")).importance==4
+
+
+def test_provider_pause(client, monkeypatch):
+    from app.providers.llm.gateway import ModelFailure
+    from app.providers.llm import gateway as module
+    clock=[1000]
+    monkeypatch.setattr(module.time,"time",lambda:clock[0])
+    calls=[]
+    async def attempt(provider,*args):
+        calls.append(provider)
+        if provider=="deepseek" and clock[0]==1000:
+            raise ModelFailure("mock")
+        return {"text":"ok"}
+    gw=app.state.gateway
+    monkeypatch.setattr(gw,"_attempt",attempt)
+    for i in range(3):
+        asyncio.run(gw.run("chat","test"))
+    assert calls==["deepseek","qwen","deepseek","qwen","qwen"]
+    assert client.get("/api/train/availability").json()["paused"]
+    clock[0]+=1801
+    asyncio.run(gw.run("chat","test"))
+    assert calls[-1]=="deepseek" and not gw.paused("deepseek")
+
+
+def test_select_only_on_demand(client,monkeypatch):
+    from app.training import selection
+    clock=[30000]
+    monkeypatch.setattr(selection.time,"time",lambda:clock[0])
+    monkeypatch.setattr(selection,"sample",lambda *_:[{"id":1,"title":"测试"}])
+    calls=[]
+    async def choose(*args):
+        calls.append(1)
+        return {"text":"[1]"}
+    monkeypatch.setattr(app.state.gateway,"run",choose)
+    for seconds in (0,10,21601):
+        clock[0]+=seconds
+        assert client.post("/api/train/curate?manual=true",headers=HEADERS).is_success
+    assert len(calls)==1
+
+
+def test_prefix_stays_fixed(client,monkeypatch):
+    gw=app.state.gateway
+    prompts=[]
+    async def answer(provider,prompt,*args):
+        prompts.append(prompt)
+        return {"text":"ok"}
+    monkeypatch.setattr(gw,"attempt",answer)
+    for i in (1,2):
+        with Session(app.state.engine) as db, db.begin():
+            db.add(Feedback(news_item_id=i,label="有用",rating=3,created_at=datetime.now(UTC)))
+        asyncio.run(gw.run("news_score",f"本批{i}"))
+    assert prompts[0].split("本批")[0]==prompts[1].split("本批")[0]
+    assert prompts[0].endswith("本批1") and prompts[1].endswith("本批2")

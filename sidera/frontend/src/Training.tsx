@@ -69,7 +69,16 @@ export function Training(){
    }
    setItems(batch);
  }
- useEffect(()=>{refresh().catch(e=>setStatus(message(e)));return ()=>stop()},[]);
+ async function changeBatch(manual:boolean){
+   try{
+     const r=await api<{message:string}>("train/curate?manual="+manual,"POST");
+     if(manual){
+       setStatus(r.message);
+       if(r.message==="已更新训练选题")await refresh()
+     }
+   }catch(e){if(manual)setStatus(message(e))}
+ }
+ useEffect(()=>{void changeBatch(false);refresh().catch(e=>setStatus(message(e)));return ()=>stop()},[]);
  useEffect(() => {
    if (!item) return;
    try {
@@ -147,7 +156,7 @@ export function Training(){
  function choices(title:string,values:string[],keys:string[],selected:string,onSelect:(s:string)=>void){
    return <fieldset><legend>{title}</legend>{values.map((s,i)=><button key={s} aria-pressed={selected===s} onClick={()=>onSelect(s)}>{s} <kbd>{keys[i]}</kbd></button>)}</fieldset>
  }
- return <>{navigation}<main><h1>训练工作台{recentOnly?" · 最近 48 小时":""}</h1>
+ return <>{navigation}<main><h1>训练工作台{recentOnly?" · 最近 48 小时":""}</h1><button onClick={()=>void changeBatch(true)}>换一批</button>
  {views.map(v=>{const count=counts[v];return count&&<div key={v}><strong>{v}</strong> · 今日已标 {count.today} · 累计 {count.total} · 距 300 条还差 {count.remaining} 条　<a href={"/api/train/export?perspective="+encodeURIComponent(v)} download={"标注-"+v+".json"}>导出{v}标注</a>{count.ready&&<p className="ready" role="status">{v} · 已可开始 P6b 排序模型训练</p>}</div>})}
  {stats&&<details open={!item?.reports}><summary>标注均衡度</summary><section aria-label="标注均衡度"><h2>{view}标注均衡度</h2>
  <p>{labels.map(s=>s+" "+stats.counts[s]+" 条").join("　·　")}</p>

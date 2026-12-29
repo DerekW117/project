@@ -29,6 +29,10 @@ def test_intervals(engine):
             for market in ("us", "cn"):
                 assert scheduler.get_job("training_scores_" + market).trigger.interval.total_seconds() == 300
             assert scheduler.get_job("collect").trigger.interval.total_seconds() == 720
+            assert scheduler.get_job("training_shortlist") is None
+            for name in ("collect","training_scores_us","training_scores_cn"):
+                job=scheduler.get_job(name)
+                assert job.coalesce and job.misfire_grace_time is None and job.max_instances==1
         finally:
             scheduler.shutdown(wait=False)
     asyncio.run(check())
@@ -141,3 +145,18 @@ def test_release_carry_and_restart(engine, monkeypatch):
 def test_midnight_allowance():
     for hour, minute, expected in [(0, 0, 0.03125), (11, 30, 0.75), (23, 59, 1.5)]:
         assert ledger.released_budget(datetime(2026, 12, 29, hour, minute, tzinfo=ledger.BJ), 3) == expected
+
+
+def test_peak_cache_and_offpeak(engine):
+    from app.providers.llm.meter import peak,flash_cost
+    weekday = datetime(2026,12,29,10,tzinfo=ledger.BJ)
+    holiday = datetime(2027,1,1,10,tzinfo=ledger.BJ)
+    assert peak(weekday) and not peak(holiday)
+    assert flash_cost(weekday,1000,1000,1000)==pytest.approx(.001506)
+    assert flash_cost(holiday,1000,1000,1000)==pytest.approx(.000753)
+    i=ledger.reserve(engine,"chat","deepseek","test",100)
+    ledger.finish(engine,i,100,True,"estimated",(20,4,13),ledger.MODELS["deepseek"])
+    with Session(engine) as db:
+        row=db.get(LLMCall,i)
+        assert (row.cache_hit,row.cache_miss)==(13,7)
+        assert row.cost==flash_cost(row.called_at,13,7,4)

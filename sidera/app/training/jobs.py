@@ -14,7 +14,7 @@ from app.providers.news.collect import collect, store_batches, measure
 from app.providers.news.common import sources
 from app.providers.news.wallstreet import lives
 from .milestone import notify_ready
-from .selection import curate
+from app.providers.llm.meter import peak
 from .scoring import score_batch
 
 
@@ -75,9 +75,14 @@ async def weekly(engine, gateway):
             save(db, "weekly." + week, "published")
 
 
+async def deferred_weekly(engine, gateway):
+    if not peak(datetime.now(UTC)):
+        await weekly(engine, gateway)
+
+
 def schedule(engine, gateway):
     scheduler = AsyncIOScheduler(timezone=BJ, job_defaults={"coalesce": True, "max_instances": 1,
-                                                            "misfire_grace_time": 3600})
+                                                            "misfire_grace_time": None})
     now = datetime.now(UTC)
     for name, fn, args, minutes, delay in [
         ("collect", poll, [engine], 12, 3), ("wallstreet_backfill", backfill, [engine], 60, 12),
@@ -85,8 +90,7 @@ def schedule(engine, gateway):
         ("training_scores_cn", score_batch, [engine, gateway, "中国市场"], 5, 30),
         ("training_milestone", notify_ready, [engine, "美股"], 1, 5),
         ("training_milestone_cn", notify_ready, [engine, "中国市场"], 1, 8),
-        ("training_shortlist", curate, [engine, gateway], 2, 20),
-        ("weekly_review", weekly, [engine, gateway], 60, 15),
+        ("weekly_review", deferred_weekly, [engine, gateway], 60, 15),
     ]:
         scheduler.add_job(fn, "interval", id=name, args=args, minutes=minutes,
                           next_run_time=now + timedelta(seconds=delay))

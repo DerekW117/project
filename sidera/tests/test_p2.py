@@ -52,7 +52,8 @@ def test_budget_reservation_and_release(client):
     finish(engine,id2,15,True,"estimated",(3,2),storage.MODELS["deepseek"])
     r=client.get("/api/usage").json()["models"][0]
     assert (r["calls"],r["input"],r["output"])==(2,3,2)
-    assert r["cost"]==storage.cost(storage.MODELS["deepseek"],3,2)
+    with Session(engine) as db:
+        assert r["cost"]==storage.flash_cost(db.get(LLMCall,id2).called_at,0,3,2)
 
 
 def test_fallback_is_not_a_cloud_connection_test(client, monkeypatch):
