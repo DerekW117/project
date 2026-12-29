@@ -97,8 +97,9 @@ async function cnDates(codes,unlock){
 }
 async function calendarFor(list,include){
  const items=[],warnings=[]
- const add=(date,kind,title,info,url,symbol,end)=>items.push({date,kind,title,info,url,symbol,end})
+ const add=(date,kind,title,info,url,symbol,end,tag)=>items.push({date,kind,title,info,url,symbol,end,tag})
  if(include){
+  for(const [date,end,kind,title,info,url,tag] of dates.events)add(date,kind,title,info,url,undefined,end||undefined,tag)
   for(const [date,clock,k] of dates.bls){
    const bj=beijing(eastern(date,clock))
    add(bj.slice(0,10),'宏观',{Job:'美国 JOLTS 职位空缺',Employment:'美国非农就业报告',Consumer:'美国 CPI',Producer:'美国 PPI'}[k],bj.slice(11,16)+' 北京时间 · BLS','https://www.bls.gov/schedule/2027/home.htm')
@@ -145,5 +146,5 @@ async function calendarFor(list,include){
   }
  }
  await Promise.all(jobs)
- return {items,warnings}
+ return {items,warnings,pending:include?dates.pending:[]}
 }

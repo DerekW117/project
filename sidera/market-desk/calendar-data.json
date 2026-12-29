@@ -558,5 +558,399 @@
       },
       "https://www.hkex.com.hk/-/media/HKEX-Market/Services/Circulars-and-Notices/Participant-and-Members-Circulars/SEHK/2026/cc_SEHK_CT_077_2026.pdf"
     ]
+  ],
+  "events": [
+    [
+      "2027-01-10",
+      "",
+      "行业数据",
+      "台积电月度营收",
+      "预计 · 通常每月 10 日前后",
+      "https://investor.tsmc.com/english/monthly-revenue/2027",
+      "台积电月度营收"
+    ],
+    [
+      "2027-01-29",
+      "",
+      "突发",
+      "参议院要求英伟达董事会和总法律顾问作证的最后期限",
+      "截止日 · CBS 报道",
+      "https://www.cbsnews.com/live-updates/howard-lutnick-senate-hearing-nvidia-chips-jensen-huang/",
+      "英伟达"
+    ],
+    [
+      "2027-02-10",
+      "",
+      "行业数据",
+      "台积电月度营收",
+      "预计 · 通常每月 10 日前后",
+      "https://investor.tsmc.com/english/monthly-revenue/2027",
+      "台积电月度营收"
+    ],
+    [
+      "2027-03-01",
+      "2027-03-04",
+      "科技大会",
+      "MWC 世界移动通信大会",
+      "巴塞罗那",
+      "https://www.showsbee.com/shows-1030004-7-all_country-all_city-Telecommunications,_Mobile_Phones_Shows.html",
+      "MWC"
+    ],
+    [
+      "2027-03-04",
+      "",
+      "中国政策",
+      "全国两会 · 政协开幕",
+      "预计 · 按往年惯例，正式日期待公布",
+      "https://www.thepaper.cn/newsDetail_forward_34753371",
+      "两会"
+    ],
+    [
+      "2027-03-05",
+      "",
+      "中国政策",
+      "全国两会 · 人大开幕与政府工作报告",
+      "预计 · 按往年惯例，正式日期待公布",
+      "https://www.thepaper.cn/newsDetail_forward_34753371",
+      "两会"
+    ],
+    [
+      "2027-03-07",
+      "2027-03-11",
+      "科技大会",
+      "OFC 光通信大会",
+      "洛杉矶 · 展览 3 月 9 日起",
+      "https://www.ofcconference.org/about/",
+      "OFC"
+    ],
+    [
+      "2027-03-08",
+      "2027-03-10",
+      "科技大会",
+      "慕尼黑上海光博会",
+      "上海 · 展会网站信息",
+      "https://www.shifair.com/informationDetails/386954.html",
+      "上海光博会"
+    ],
+    [
+      "2027-03-10",
+      "",
+      "行业数据",
+      "台积电月度营收",
+      "预计 · 通常每月 10 日前后",
+      "https://investor.tsmc.com/english/monthly-revenue/2027",
+      "台积电月度营收"
+    ],
+    [
+      "2027-03-15",
+      "2027-03-18",
+      "科技大会",
+      "英伟达 GTC 大会",
+      "圣何塞 · 主题演讲 3 月 15 日（当地）",
+      "https://www.nvidia.com/gtc/home.html",
+      "GTC"
+    ],
+    [
+      "2027-03-19",
+      "",
+      "市场机制",
+      "美股季度期权期货集中到期",
+      "美股交易时段",
+      "https://www.nyse.com/markets/hours-calendars",
+      "集中到期"
+    ],
+    [
+      "2027-03-24",
+      "2027-03-26",
+      "科技大会",
+      "SEMICON China 上海半导体展",
+      "上海",
+      "https://www.jufair.com/information/337206.html",
+      "SEMICON China"
+    ],
+    [
+      "2027-03-26",
+      "2027-03-28",
+      "科技大会",
+      "全球开发者先锋大会",
+      "上海 · 世界人工智能大会组委会指导",
+      "https://www.thepaper.cn/newsDetail_forward_34783115",
+      "开发者先锋大会"
+    ],
+    [
+      "2027-03-30",
+      "2027-04-01",
+      "科技大会",
+      "SEMICON West 半导体展",
+      "凤凰城",
+      "https://www.semiconductor-today.com/event_calendar.htm",
+      "SEMICON West"
+    ],
+    [
+      "2027-04-10",
+      "",
+      "行业数据",
+      "台积电月度营收",
+      "预计 · 通常每月 10 日前后",
+      "https://investor.tsmc.com/english/monthly-revenue/2027",
+      "台积电月度营收"
+    ],
+    [
+      "2027-04-23",
+      "2027-05-02",
+      "科技大会",
+      "上海车展",
+      "上海 · 含具身智能展区",
+      "https://finance.eastmoney.com/a/202609083868222623.html",
+      "上海车展"
+    ],
+    [
+      "2027-05-10",
+      "",
+      "行业数据",
+      "台积电月度营收",
+      "预计 · 通常每月 10 日前后",
+      "https://investor.tsmc.com/english/monthly-revenue/2027",
+      "台积电月度营收"
+    ],
+    [
+      "2027-06-01",
+      "2027-06-04",
+      "科技大会",
+      "Computex 台北电脑展",
+      "台北",
+      "https://cna.com.tw/news/afe/202609220199.aspx",
+      "Computex"
+    ],
+    [
+      "2027-06-09",
+      "2027-06-10",
+      "科技大会",
+      "微软 Build 开发者大会",
+      "旧金山",
+      "https://www.thurrott.com/microsoft/344469/microsoft-build-is-going-back-to-san-francisco-on-june-9-10-2027",
+      "Build"
+    ],
+    [
+      "2027-06-10",
+      "",
+      "行业数据",
+      "台积电月度营收",
+      "预计 · 通常每月 10 日前后",
+      "https://investor.tsmc.com/english/monthly-revenue/2027",
+      "台积电月度营收"
+    ],
+    [
+      "2027-06-17",
+      "",
+      "市场机制",
+      "美股季度期权期货集中到期",
+      "美股交易时段",
+      "https://www.nyse.com/markets/hours-calendars",
+      "集中到期"
+    ],
+    [
+      "2027-07-10",
+      "",
+      "行业数据",
+      "台积电月度营收",
+      "预计 · 通常每月 10 日前后",
+      "https://investor.tsmc.com/english/monthly-revenue/2027",
+      "台积电月度营收"
+    ],
+    [
+      "2027-08-10",
+      "",
+      "行业数据",
+      "台积电月度营收",
+      "预计 · 通常每月 10 日前后",
+      "https://investor.tsmc.com/english/monthly-revenue/2027",
+      "台积电月度营收"
+    ],
+    [
+      "2027-08-18",
+      "2027-08-20",
+      "科技大会",
+      "SEMICON Taiwan 半导体展",
+      "台北",
+      "https://focustaiwan.tw/sci-tech/202609080007",
+      "SEMICON Taiwan"
+    ],
+    [
+      "2027-09-10",
+      "",
+      "行业数据",
+      "台积电月度营收",
+      "预计 · 通常每月 10 日前后",
+      "https://investor.tsmc.com/english/monthly-revenue/2027",
+      "台积电月度营收"
+    ],
+    [
+      "2027-09-17",
+      "",
+      "市场机制",
+      "美股季度期权期货集中到期",
+      "美股交易时段",
+      "https://www.nyse.com/markets/hours-calendars",
+      "集中到期"
+    ],
+    [
+      "2027-10-10",
+      "",
+      "行业数据",
+      "台积电月度营收",
+      "预计 · 通常每月 10 日前后",
+      "https://investor.tsmc.com/english/monthly-revenue/2027",
+      "台积电月度营收"
+    ],
+    [
+      "2027-11-10",
+      "",
+      "行业数据",
+      "台积电月度营收",
+      "预计 · 通常每月 10 日前后",
+      "https://investor.tsmc.com/english/monthly-revenue/2027",
+      "台积电月度营收"
+    ],
+    [
+      "2027-12-10",
+      "",
+      "行业数据",
+      "台积电月度营收",
+      "预计 · 通常每月 10 日前后",
+      "https://investor.tsmc.com/english/monthly-revenue/2027",
+      "台积电月度营收"
+    ],
+    [
+      "2027-12-17",
+      "",
+      "市场机制",
+      "美股季度期权期货集中到期",
+      "美股交易时段",
+      "https://www.nyse.com/markets/hours-calendars",
+      "集中到期"
+    ]
+  ],
+  "pending": [
+    [
+      "2027-04",
+      "4 月下旬",
+      "中国政策",
+      "中央政治局会议（一季度经济）",
+      "定调二季度经济政策，常影响 A 股风格。",
+      true
+    ],
+    [
+      "2027-04",
+      "4 月",
+      "科技大会",
+      "台积电技术论坛",
+      "公布先进制程和封装路线，影响半导体产业链。",
+      false
+    ],
+    [
+      "2027-05",
+      "5 月",
+      "科技大会",
+      "谷歌 I/O 大会",
+      "发布 Gemini 和 AI 产品，影响 AI 应用与算力预期。",
+      false
+    ],
+    [
+      "2027-06",
+      "6 月",
+      "科技大会",
+      "苹果 WWDC",
+      "发布新系统和 AI 功能，影响苹果产业链。",
+      false
+    ],
+    [
+      "2027-06",
+      "6 月",
+      "科技大会",
+      "华为开发者大会",
+      "鸿蒙、昇腾和盘古进展，影响国产算力与软件。",
+      false
+    ],
+    [
+      "2027-07",
+      "7 月",
+      "科技大会",
+      "世界人工智能大会 WAIC",
+      "国内规格最高的 AI 大会，影响 A 股 AI 和机器人板块。",
+      true
+    ],
+    [
+      "2027-07",
+      "7 月下旬",
+      "中国政策",
+      "中央政治局会议（年中经济）",
+      "定调下半年经济政策，全年最受关注的会议之一。",
+      true
+    ],
+    [
+      "2027-08",
+      "8 月",
+      "科技大会",
+      "世界机器人大会",
+      "人形机器人新品和订单，影响机器人产业链。",
+      false
+    ],
+    [
+      "2027-08",
+      "8 月下旬",
+      "科技大会",
+      "Hot Chips 芯片大会",
+      "各家公布 AI 芯片架构细节。",
+      false
+    ],
+    [
+      "2027-09",
+      "9 月",
+      "科技大会",
+      "中国光博会 CIOE",
+      "光模块和光芯片新品，影响 A 股光通信板块。",
+      false
+    ],
+    [
+      "2027-09",
+      "9 月",
+      "科技大会",
+      "华为全联接大会",
+      "昇腾芯片和算力集群路线，影响国产算力。",
+      false
+    ],
+    [
+      "2027-09",
+      "9 月",
+      "科技大会",
+      "Meta Connect",
+      "AI 眼镜和头显新品。",
+      false
+    ],
+    [
+      "2027-12",
+      "下半年",
+      "中国政策",
+      "党的二十一大",
+      "五年一次，确定领导层和长期方向，会前会后政策预期变化大。",
+      true
+    ],
+    [
+      "2027-12",
+      "12 月初",
+      "科技大会",
+      "亚马逊 AWS re:Invent",
+      "发布自研芯片和云 AI 产品。",
+      false
+    ],
+    [
+      "2027-12",
+      "12 月",
+      "中国政策",
+      "中央政治局会议与中央经济工作会议",
+      "定调下一年经济政策。",
+      true
+    ]
   ]
 }

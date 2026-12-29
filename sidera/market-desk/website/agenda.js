@@ -14,9 +14,21 @@ const reasons=[
  [/GDP/,'美国经济增速。初值影响最大，修正值和终值影响较小。',false],
  [/贸易收支/,'美国进出口差额，会影响 GDP 估算，对股市影响通常较小。',false],
  [/休市|收盘|半日/,'当天不交易或提前收盘，注意调整下单和资金安排。',false],
+ [/GTC/,'英伟达发布新一代芯片和路线图，影响整个 AI 算力产业链。',true],
+ [/Computex/,'英伟达、AMD、英特尔和服务器厂商集中发布新品，影响 AI 硬件产业链。',true],
+ [/两会/,'公布全年经济目标和产业政策方向，常影响 A 股主线。',true],
+ [/OFC|光博会/,'光模块和光通信新品集中发布，影响光通信产业链。',false],
+ [/SEMICON/,'芯片设备和材料厂商集中亮相，可观察订单和国产替代进展。',false],
+ [/MWC/,'手机、通信和端侧 AI 新品集中发布。',false],
+ [/Build/,'微软发布 AI 和云产品，影响 AI 应用预期。',false],
+ [/上海车展/,'新车、智能驾驶和机器人集中发布，影响汽车产业链。',false],
+ [/开发者先锋大会/,'国内 AI 应用和具身智能进展。',false],
+ [/集中到期/,'股指、个股期权和股指期货同日到期，成交放大，尾盘波动可能加剧。',false],
+ [/台积电月度营收/,'AI 芯片需求的月度风向标。',false],
+ [/参议院要求英伟达/,'参议院就芯片出口管制继续调查。是否出席、说了什么，都可能影响英伟达和 AI 芯片股。',true],
  [/CES/,'全球最大消费电子展，芯片和硬件公司常在此发布新品。',false]]
 const byKind={财报:'公司公布业绩和下一季指引，股价当天波动通常较大。',解禁:'限售股可以开始卖出，关注潜在抛压。',投资者大会:'管理层介绍战略和长期目标，可能更新指引。',股东大会:'对重要议案投票，关注分红、回购和人事。'}
-const filters={全部:()=>true,自选股:x=>x.mine,'宏观与美联储':x=>['宏观','美联储'].includes(x.kind),财报:x=>x.kind==='财报',休市:x=>x.kind==='交易日历'}
+const filters={全部:()=>true,自选股:x=>x.mine,'宏观与美联储':x=>['宏观','美联储'].includes(x.kind),财报:x=>x.kind==='财报',科技大会:x=>x.kind==='科技大会',中国政策:x=>x.kind==='中国政策',突发:x=>x.kind==='突发',休市:x=>x.kind==='交易日历'}
 let range='week',month='',selection='',filter='全部',extra=[],model=''
 
 export function describe(x,list,names){
@@ -25,8 +37,8 @@ export function describe(x,list,names){
  const name=company[x.symbol]||names.find(y=>y.code===x.symbol)?.name
  const phase=/盘后/.test(x.info)?'美股盘后':/盘前/.test(x.info)?'美股盘前':''
  return {...x,mine,
-  key:Boolean(!x.ai&&rule?.[2]||mine&&['财报','投资者大会','解禁'].includes(x.kind)),
-  why:rule?.[1]||byKind[x.kind]||'',
+  key:Boolean(x.kind==='突发'||!x.ai&&rule?.[2]||mine&&['财报','投资者大会','解禁'].includes(x.kind)),
+  why:x.why||rule?.[1]||byKind[x.kind]||'',
   clock:x.info?.match(/(?<!\d)([01]\d|2[0-3]):[0-5]\d/)?.[0]||phase||(x.end?'全天':x.kind==='交易日历'?'全天':'时间待定'),
   title:x.kind==='财报'&&!x.manual&&x.title===x.symbol+' 财报'?(name&&name.toUpperCase()!==x.symbol?name+' ':'')+x.symbol+' 财报':x.title,
   tentative:/预计|参考|线索/.test(x.info||'')}
@@ -50,10 +62,10 @@ export async function agenda(f,{el,button,link,local,save,show}){
  const now=today(),monday=plus(now,-weekday(now))
  if(!month)month=now.slice(0,7)
  const box=(cls,...children)=>{const x=el('div',null,cls);x.append(...children);return x}
- const soon=box('soon'),bar=box('bar'),chips=box('chips'),form=el('form',null,'manual'),body=box('body'),foot=el('details',null,'foot-note')
+ const soon=box('soon'),bar=box('bar'),chips=box('chips'),form=el('form',null,'manual'),body=box('body'),later=el('details',null,'later'),foot=el('details',null,'foot-note')
  chips.setAttribute('role','group');chips.setAttribute('aria-label','筛选事件')
- root.append(soon,bar,chips,form,body,foot)
- let items=[],loading=true,aiState='',aiFailed=false
+ root.append(soon,bar,chips,form,body,later,foot)
+ let items=[],pending=[],loading=true,aiState='',aiFailed=false
  const warnings=new Set()
 
  function all(){
@@ -63,6 +75,7 @@ export async function agenda(f,{el,button,link,local,save,show}){
    if(x.manual&&x.symbol&&!list.includes(x.symbol))continue
    if(x.ai){
     if(/美联储.*纪要|摩尔线程.*大会|CES\s*2027/i.test(x.title))continue
+    if(items.some(y=>y.tag&&x.title.toLowerCase().includes(y.tag.toLowerCase())&&x.date>=y.date&&x.date<=(y.end||y.date)))continue
     x.symbol=list.find(s=>x.title.toUpperCase().split(/[^A-Z0-9-]+/).includes(s.split('.')[0])||names.some(y=>y.code===s&&y.name&&x.title.includes(y.name)))
     if(['投资者大会','解禁','财报','股东大会'].includes(x.kind)&&!x.symbol)continue
    }
@@ -84,6 +97,7 @@ export async function agenda(f,{el,button,link,local,save,show}){
   head.append(el('span',x.clock,'clock'),name)
   const tags=box('tags')
   if(x.key)tags.append(el('i','重点','t-key'))
+  if(x.impact)tags.append(el('i',x.impact,x.impact==='利好'?'t-up':x.impact==='利空'?'t-down':'t-kind'))
   if(x.mine)tags.append(el('i','自选','t-mine'))
   tags.append(el('i',x.kind==='交易日历'?'休市':x.kind,'t-kind'))
   head.append(tags);row.append(head)
@@ -129,6 +143,7 @@ export async function agenda(f,{el,button,link,local,save,show}){
    for(let d=from;d<=to;d=plus(d,1)){const b=dayBlock(rows,d,filter!=='全部',from);if(b)body.append(b)}
    if(filter!=='全部'&&!count(filters[filter]))body.append(el('p',filter==='自选股'&&!list.length?'还没有添加自选股。':'这段时间没有「'+filter+'」事件。','none'))
   }else drawMonth(rows,from,to)
+  drawLater()
   drawFoot()
  }
  function drawMonth(rows,from,to){
@@ -161,6 +176,16 @@ export async function agenda(f,{el,button,link,local,save,show}){
   if(!any)body.append(el('p',loading?'正在加载…':'本月没有符合条件的事件。','none'))
  }
 
+ // Yearly events whose date is not announced yet. They leave once their month has passed.
+ function drawLater(){
+  const kinds={科技大会:1,中国政策:1},rows=pending.filter(([until,,kind])=>until>=now.slice(0,7)&&(filter==='全部'||filter===kind&&kinds[kind]))
+  later.hidden=!rows.length
+  later.replaceChildren(el('summary','日期还没公布 · '+rows.length+' 项'),...rows.map(([,when,kind,title,why,key])=>{
+   const name=el('span',title,'name'),tags=box('tags')
+   if(key)tags.append(el('i','重点','t-key'))
+   tags.append(el('i',kind,'t-kind'))
+   return box('pend',el('span',when,'clock'),name,tags,el('p',why))}))
+ }
  // Manual reminders stay in this browser, as before.
  const when=el('input'),what=el('input'),type=el('select'),symbol=el('select')
  when.type='date';when.required=what.required=true;what.placeholder='事件名称';what.maxLength=90
@@ -205,12 +230,12 @@ export async function agenda(f,{el,button,link,local,save,show}){
   const state=el('p',aiState||'让本机 Sidera 从已抓取的新闻里找未来日期，补充公司活动。需在运行后端的 Mac 上使用。');state.setAttribute('role','status')
   foot.replaceChildren(el('summary','数据说明与补充'+(warnings.size?' · '+warnings.size+' 项数据暂缺':'')),state,acts)
   if(warnings.size){const ul=el('ul');for(const w of warnings)ul.append(el('li',w));foot.append(ul)}
-  foot.append(el('p','「重点」指非农、CPI、PCE、美联储利率决议，以及自选股的财报、投资者大会和解禁。宏观数据为北京时间；财报和休市按交易所当地日期，美股盘后对应北京时间次日凌晨。'))
+  foot.append(el('p','「重点」指非农、CPI、PCE、美联储利率决议、英伟达 GTC、Computex、全国两会等重大会议、重要突发事件，以及自选股的财报、投资者大会和解禁。标「预计」的日期可能调整。宏观数据为北京时间；财报和休市按交易所当地日期，美股盘后对应北京时间次日凌晨。'))
   foot.open=open
  }
  render()
  for(const [i,g] of chunks(valid).entries()){
-  try{const a=await api('events',g,i>0);items.push(...a.items);a.warnings.forEach(w=>warnings.add(w))}
+  try{const a=await api('events',g,i>0);items.push(...a.items);pending.push(...a.pending||[]);a.warnings.forEach(w=>warnings.add(w))}
   catch{warnings.add('部分日程未加载，请点右上角刷新')}
   if(!root.isConnected)return
  }
