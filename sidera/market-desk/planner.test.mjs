@@ -1,0 +1,27 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import site from './dist/server/index.js'
+const request=path=>site.fetch(new Request('https://test.invalid/api/'+path))
+const get=async path=>(await request(path)).json()
+test('reject non-symbol input before requesting quotes',async()=>{
+ assert.equal((await request('stocks?codes=NVDA%26bad')).status,400)
+})
+test('exact symbols only and Beijing timestamps with DST',async t=>{
+ const now=Date.now(),ts=Math.floor(now/1000)-1
+ t.mock.method(globalThis,'fetch',async url=>{
+  if(url.includes('gtimg'))return new Response('',{status:503})
+  if(url.includes('alphavantage'))return new Response('',{status:503})
+  if(url.includes('eastmoney'))return Response.json({success:true,result:{data:[{SECURITY_CODE:'600519',SECURITY_NAME_ABBR:'贵州茅台',FREE_DATE:'2027-04-22',APPOINT_PUBLISH_DATE:'2027-04-21',FREE_SHARES_TYPE:'限售股',REPORT_TYPE_NAME:'年报'}]}})
+  return Response.json({chart:{result:[{meta:{instrumentType:'EQUITY',symbol:'NVDA',regularMarketTime:ts,regularMarketPrice:100,chartPreviousClose:80}}]}})
+ })
+ const [ok,bad]=await get('stocks?codes=nvda,ZZZXXXX')
+ assert.equal(ok.code,'NVDA');assert.equal(ok.pct,25);assert.ok(bad.error&&!bad.price)
+ const {items}=await get('events?codes=600519')
+ assert.equal(items.filter(x=>x.date==='2027-01-01'&&x.kind==='交易日历').length,3)
+ assert.ok(items.some(x=>x.kind==='解禁'&&x.symbol==='600519.SS'))
+ assert.ok(items.some(x=>x.kind==='财报'&&x.symbol==='MSFT'))
+ assert.ok(items.some(x=>x.date==='2027-01-08'&&x.info.startsWith('21:30')))
+ assert.ok(items.some(x=>x.date.startsWith('2027-07')&&x.info.startsWith('20:30')))
+ assert.ok(items.some(x=>x.date==='2027-01-28'&&x.title.includes('PCE')))
+ assert.ok(items.some(x=>x.date==='2027-01-28'&&x.title.includes('利率')))
+})

@@ -38,6 +38,8 @@ async def lifespan(app):
 
 app = FastAPI(title="Sidera", lifespan=lifespan)
 app.include_router(router)
+from app.event_search import router as calendar_router
+app.include_router(calendar_router)
 
 
 @app.get("/api/health")

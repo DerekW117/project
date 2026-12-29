@@ -33,6 +33,9 @@ class Gateway:
         try:
             async with AsyncOpenAI(base_url=url, api_key=key, max_retries=0, timeout=60) as client:
                 options = {"extra_body":{"thinking":{"type":"disabled"}}} if provider == "deepseek" else {}
+                if provider=="qwen" and task=="calendar":
+                    options["response_format"]={"type":"json_schema","json_schema":{"name":"events",
+                        "schema":{"type":"array","items":{"type":"integer"},"maxItems":24}}}
                 answer = await client.chat.completions.create(model=cfg["model"], messages=[{"role":"user","content":prompt}],
                                                               max_tokens=limit, **options)
             if answer.usage:
