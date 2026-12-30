@@ -11,6 +11,7 @@ from sqlmodel import Session, select
 from app.providers.llm.storage import BudgetExceeded, check_training_budget, daily_budget, BJ
 from app.markets import VIEWS, preferred
 from .preferences import Preferences
+from .rules import conflict, bounds
 from .pool import plan, event_key, exclusion
 from app.db.models import ScoreAudit, Feedback, NewsItem, Source, TrainingScore
 
@@ -42,11 +43,17 @@ def example_text(rows):
 def examples(engine, perspective="美股", *, preserve_baseline=False):
     has_reason = func.length(func.trim(func.coalesce(Feedback.transcript, ""))) > 0
     with Session(engine) as db:
-        rows = db.exec(select(Feedback, NewsItem.title).join(NewsItem, Feedback.news_item_id == NewsItem.id)
+        rows = db.exec(select(Feedback, NewsItem).join(NewsItem, Feedback.news_item_id == NewsItem.id)
                        .where(Feedback.perspective == perspective)
                        .order_by(has_reason.desc(), Feedback.created_at.desc(), Feedback.id.desc())).all()
-        # Chinese cloud scoring kept the baseline after two holdout regressions.
-        return example_text(rows[:150] if preserve_baseline else balanced(rows))
+        pref = Preferences(db)
+        trusted, extra = [], []
+        for f,n in rows:
+            if conflict(f,n,bool(pref.symbols.intersection(n.symbols))):
+                continue
+            (trusted if f.provenance in ("derek","codex_confirmed") else extra).append((f,n.title))
+        limit = 150 if preserve_baseline else 40
+        return example_text((balanced(trusted,limit)+balanced(extra,limit))[:limit])
 
 
 def unlabelled(perspective):
@@ -134,6 +141,10 @@ async def score_items(engine, gateway, items, perspective="美股"):
                 audit.failures, audit.reason, audit.representative = 0,"已打分",None
                 db.add(audit)
             j = valid[i]
+            item = next(n for n in items if n.id == i)
+            lo,hi,_ = bounds(item.title,perspective,"A股" in item.markets,
+                             bool(Preferences(db).symbols.intersection(item.symbols)))
+            j.importance = max(lo,min(hi,j.importance))
             db.merge(TrainingScore(news_item_id=j.id, perspective=perspective, importance=j.importance, confidence=j.confidence,
                                    impact=j.impact, model=response["model"], scored_at=datetime.now(UTC)))
 

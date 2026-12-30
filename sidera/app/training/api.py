@@ -63,7 +63,7 @@ def submit(request: Request, label: Label):
                 label.transcript = "【综合反馈】" + label.transcript.strip()
         row = db.exec(select(Feedback).where(Feedback.news_item_id == item.id, Feedback.perspective == label.perspective)).first()
         if row is None:
-            db.add(Feedback(**label.model_dump(), event_id=item.cluster_id, created_at=datetime.now(UTC)))
+            db.add(Feedback(**label.model_dump(), provenance="codex_draft" if "Codex" in label.transcript else "derek", event_id=item.cluster_id, created_at=datetime.now(UTC)))
         else:
             for key, val in label.model_dump().items():
                 setattr(row, key, val)

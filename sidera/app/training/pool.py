@@ -6,7 +6,8 @@ from sqlmodel import Session, select
 
 from app.db.models import Feedback, NewsItem, ScoreAudit, TrainingScore
 from app.providers.llm.storage import BJ
-from .preferences import LEADERS, POLICY, NOISE, ROUTINE, FOREIGN, Preferences, normalized, topic
+from .rules import MINISTRY
+from .preferences import INDUSTRY, LEADERS, POLICY, NOISE, ROUTINE, FOREIGN, Preferences, normalized, topic
 
 MACRO = re.compile(r'GDP|PMI|CPI|PCE|ADP|PPI|非农|就业|通胀|利率|降息|加息|失业|FOMC|零售销售|初请|JOLTS|Fed\b|payroll', re.I)
 
@@ -28,7 +29,7 @@ def exclusion(item, pref, view):
     title = item.title
     watched = pref.symbols.intersection(s.upper() for s in item.symbols) or any(
         n in title.casefold() for n in pref.names)
-    if watched or LEADERS.search(title) or POLICY.search(title) or MACRO.search(title):
+    if watched or (view=="中国市场" and MINISTRY.search(title)) or INDUSTRY.search(title) or LEADERS.search(title) or POLICY.search(title) or MACRO.search(title):
         return ""
     markets = set(item.markets)
     if markets and ((markets <= {"港股", "A股"} and view == "美股") or
@@ -37,8 +38,6 @@ def exclusion(item, pref, view):
     for pattern, reason in ((NOISE,"行情综述"), (ROUTINE,"日常公告"), (FOREIGN,"海外非重点")):
         if pattern.search(title):
             return reason
-    if pref.has_feedback and (set(item.markets) & {"A股", "港股"} or any(title.startswith(x) for x in pref.rejected)) and not pref.accepts(item):
-        return "历史偏好过滤"
     return ""
 
 

@@ -103,7 +103,7 @@ class Gateway:
             if not exact and task == "news_score":
                 from app.training.scoring import examples
                 baseline = perspective == "中国市场" and provider != "qwen"
-                key = f"example_cache.{perspective}.{baseline}"
+                key = f"example_cache3d.{perspective}.{baseline}"
                 with Session(self.engine) as db, db.begin():
                     db.exec(text("BEGIN IMMEDIATE"))
                     day = today().isoformat()
@@ -113,7 +113,8 @@ class Gateway:
                         sample = day + data
                         if data != "[]":
                             save(db, key, sample)
-                prompt = score_prefix(guidance, sample[10:]) + batch
+                from app.training.rules import standard, fixed, TAIL
+                prompt = fixed(standard(perspective), sample[10:]) + batch + TAIL
             for retry in range(2):
                 try:
                     result = await self.attempt(provider, prompt, task, 128 if exact else 1024)

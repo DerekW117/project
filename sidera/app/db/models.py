@@ -105,6 +105,7 @@ class CalendarEvent(Row, table=True):
 
 
 class Feedback(Row, table=True):
+    provenance: str = "unknown"
     __table_args__ = (CheckConstraint("event_id IS NOT NULL OR news_item_id IS NOT NULL", name="feedback_target"),
                       UniqueConstraint("news_item_id","perspective"),)
     perspective: str = "美股"

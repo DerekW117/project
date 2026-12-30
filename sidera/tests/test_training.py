@@ -50,7 +50,7 @@ def test_feedback_mixing_export_and_examples(client, monkeypatch):
     assert row["event_id"] is None and row["transcript"] == label["transcript"] and row["prediction"]["importance"] == 5
     assert len(client.get("/api/train/queue").json()) == 3
     async def check(provider, prompt, task, limit):
-        assert label["transcript"] in prompt and "非美国央行" in prompt
+        assert label["transcript"] in prompt and "其他国家央行" in prompt
         return {"text":"ok"}
     monkeypatch.setattr(gateway, "attempt", check)
     asyncio.run(gateway.run("news_score", "示例检查"))
@@ -137,7 +137,7 @@ def test_perspectives_are_independent(client, monkeypatch):
     assert 1 not in [x["id"] for x in client.get("/api/train/queue?mixed=true").json()]
     async def respond(provider,prompt,task,limit):
         assert "中国市场专属样本" in prompt and "美股专属样本" not in prompt
-        assert "中国人民银行" in prompt and "非美国央行" not in prompt
+        assert "央行、证监会、国务院" in prompt and "非美国央行" not in prompt
         return {"text":json.dumps([dict(id=i,importance=4,confidence=.9,impact="测试") for i in (2,3,4)]),"model":"测试"}
     monkeypatch.setattr(app.state.gateway,"attempt",respond)
     asyncio.run(score_batch(app.state.engine, app.state.gateway, "中国市场"))
@@ -448,4 +448,5 @@ def test_prefix_stays_fixed(client,monkeypatch):
             db.add(Feedback(news_item_id=i,label="有用",rating=3,created_at=datetime.now(UTC)))
         asyncio.run(gw.run("news_score",f"本批{i}"))
     assert prompts[0].split("本批")[0]==prompts[1].split("本批")[0]
-    assert prompts[0].endswith("本批1") and prompts[1].endswith("本批2")
+    from app.training.rules import TAIL
+    assert prompts[0].endswith("本批1"+TAIL) and prompts[1].endswith("本批2"+TAIL)
