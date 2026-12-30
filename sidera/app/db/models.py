@@ -95,6 +95,8 @@ class Quote(Row, table=True):
 
 class CalendarEvent(Row, table=True):
     __tablename__: ClassVar[str] = "calendar_event"
+    alert_key: str | None = Field(default=None, unique=True)
+    alert_data: dict | None = Field(default=None, sa_column=Column(JSON, nullable=True))
     kind: str
     title: str
     symbols: list[str] = Field(default_factory=list, sa_column=Column(JSON, nullable=False))

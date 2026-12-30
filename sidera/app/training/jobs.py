@@ -18,9 +18,11 @@ from app.providers.llm.meter import peak
 from .scoring import score_batch
 
 
-async def poll(engine):
+async def poll(engine,gateway):
     now = datetime.now(UTC)
     await collect(engine, now - timedelta(hours=2), now)
+    from app.alerts import scan
+    await scan(engine,gateway)
 
 
 async def backfill(engine):
@@ -85,7 +87,7 @@ def schedule(engine, gateway):
                                                             "misfire_grace_time": None})
     now = datetime.now(UTC)
     for name, fn, args, minutes, delay in [
-        ("collect", poll, [engine], 12, 3), ("wallstreet_backfill", backfill, [engine], 60, 12),
+        ("collect", poll, [engine,gateway], 12, 3), ("wallstreet_backfill", backfill, [engine], 60, 12),
         ("training_scores_us", score_batch, [engine, gateway, "美股"], 5, 2),
         ("training_scores_cn", score_batch, [engine, gateway, "中国市场"], 5, 30),
         ("training_milestone", notify_ready, [engine, "美股"], 1, 5),

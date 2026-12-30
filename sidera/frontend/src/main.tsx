@@ -8,7 +8,7 @@ import "./style.css";
 type Model={id:string,name:string,model:string,available:boolean,last_four:string|null};
 type Settings={models:Model[],tasks:Record<string,string>,daily_limit:number,spent:number,paused:boolean};
 type Usage={day:string,models:{model:string,calls:number,cost:number,input:number,output:number}[]};
-const taskNames:Record<string,string>={news_score:"新闻打分",impact:"影响评级",digest:"日报正文",chat:"对话问答"};
+const taskNames:Record<string,string>={breaking:"突发提醒",news_score:"新闻打分",impact:"影响评级",digest:"日报正文",chat:"对话问答"};
 function ModelRow({model,refresh}:{model:Model,refresh:()=>Promise<void>}){
   const [key,setKey]=useState(""),[busy,setBusy]=useState(false),[status,setStatus]=useState("");
   async function action(test:boolean){
@@ -51,7 +51,7 @@ function App(){
     <section><h2>任务与预算</h2><form onSubmit={e=>{e.preventDefault();void save()}}><div className="grid">{Object.entries(tasks).map(([t,v])=><label key={t}>{taskNames[t]}<select value={v} onChange={e=>setTasks({...tasks,[t]:e.target.value})}>{settings.models.map(m=><option key={m.id} value={m.id} disabled={!m.available&&v!==m.id}>{m.name}{m.available?"":"（不可用）"}</option>)}</select></label>)}</div>
     <div className="budget"><label>每日云端预算（美元）<input required type="number" min="0" max="1000000" step="any" value={limit} onChange={e=>setLimit(e.target.value)}/></label><p>今日估算占用 <b>${settings.spent.toFixed(6)}</b><small>按北京时间重置，云端不可用时回退至本地 Qwen。</small></p></div>
     {settings.paused&&<p role="status" className="notice">今日预算已用尽，云端调用已暂停。</p>}<button className="primary" disabled={busy}>保存设置</button></form></section>
-    <Vault/><section><div className="usageHead"><h2>模型用量</h2><input aria-label="用量日期" type="date" value={day||usage?.day||""} onChange={e=>setDay(e.target.value)}/></div>
+    <AlertSwitch/><Vault/><section><div className="usageHead"><h2>模型用量</h2><input aria-label="用量日期" type="date" value={day||usage?.day||""} onChange={e=>setDay(e.target.value)}/></div>
     {usage?.models.length?<div className="scroll"><table><thead><tr>{["模型","调用","输入 tokens","输出 tokens","估算美元"].map(h=><th key={h}>{h}</th>)}</tr></thead>
     <tbody>{usage.models.map(m=><tr key={m.model}><td>{m.model}</td><td>{m.calls}</td><td>{m.input}</td><td>{m.output}</td><td>{m.cost.toFixed(6)}</td></tr>)}</tbody></table></div>:<p>所选日期暂无调用记录。</p>}</section></>:<p>正在读取设置…</p>}
     {msg&&<div className="toast" role="status">{msg}<button onClick={()=>setMsg("")}>关闭</button></div>}</main></>
@@ -67,3 +67,20 @@ function ServiceNotice(){
   return paused?<div role="status" className="notice">DeepSeek 不可用，当前由本机千问打分</div>:null
 }
 createRoot(document.getElementById("root")!).render(<><ServiceNotice/>{location.pathname.startsWith("/train")?<Training/>:<App/>}</>);
+
+function AlertSwitch(){
+  const [enabled,setEnabled]=useState<boolean|null>(null)
+  const [error,setError]=useState("")
+  const [busy,setBusy]=useState(false)
+  async function update(method="GET"){
+    setBusy(true)
+    try{
+      const result=await api<{enabled:boolean}>("alerts/switch",method,method==="PUT"?{enabled:!enabled}:undefined)
+      setEnabled(result.enabled)
+      setError("")
+    }catch(e){setError(message(e))}finally{setBusy(false)}
+  }
+  useEffect(()=>{void update()},[])
+  return <section><h2>突发事件</h2><label><input type="checkbox" disabled={enabled===null||busy} checked={enabled===true} onChange={()=>void update("PUT")}/>微信即时提醒</label>
+    <p>利好、利空和方向不明的重点事件均可提醒，每天最多 5 条。</p>{error&&<p role="alert">{error}</p>}</section>
+}

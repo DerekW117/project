@@ -117,6 +117,17 @@ def reserve(engine, task, provider, prompt, max_tokens):
         at = datetime.now(UTC)
         day = at.astimezone(BJ).date()
         limit, spent = daily_budget(db, day)
+        if task=="breaking" and provider!="qwen":
+            start = datetime.combine(day,time.min,BJ).astimezone(UTC)
+            used = db.exec(select(func.sum(LLMCall.cost)).where(
+                LLMCall.task=="breaking", LLMCall.called_at>=start,
+                LLMCall.called_at<start+timedelta(days=1))).one() or 0
+            if used+ceiling>limit*.2:
+                raise BudgetExceeded("突发额度用尽")
+            if (origin.get() or "").startswith("replay5."):
+                total = db.exec(select(func.sum(LLMCall.cost)).where(LLMCall.origin.like("replay5.%"))).one() or 0
+                if total+ceiling>.30:
+                    raise BudgetExceeded("回放预算用尽")
         if task == "news_score":
             check_training_budget(db, at, limit, spent, ceiling)
         if provider != "qwen" and (spent >= limit or spent + ceiling > limit):

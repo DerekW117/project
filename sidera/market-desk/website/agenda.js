@@ -65,12 +65,21 @@ export async function agenda(f,{el,button,link,local,save,show}){
  const soon=box('soon'),bar=box('bar'),chips=box('chips'),form=el('form',null,'manual'),body=box('body'),later=el('details',null,'later'),foot=el('details',null,'foot-note')
  chips.setAttribute('role','group');chips.setAttribute('aria-label','筛选事件')
  root.append(soon,bar,chips,form,body,later,foot)
- let items=[],pending=[],loading=true,aiState='',aiFailed=false
+ let alerts=[],items=[],pending=[],loading=true,aiState='',aiFailed=false
  const warnings=new Set()
 
+ async function refreshAlerts(action={},silent=false){
+  try{
+   const r=await fetch('http://127.0.0.1:8765/api/calendar/alerts',{method:'POST',headers:{'X-Sidera-Calendar':'1'},body:JSON.stringify(action),signal:AbortSignal.timeout(5000)})
+   if(!r.ok)throw Error()
+   const data=await r.json()
+   alerts=data.map(x=>({...x,alert:true,symbol:x.stocks[0],info:[x.status,x.stocks.join('、'),x.source,x.time.slice(0,16).replace('T',' ')+' 北京时间'].filter(Boolean).join(' · ')}))
+   if(root.isConnected)render()
+  }catch{if(!silent){warnings.add('本机突发提醒未连接，请重试');drawFoot()}}
+ }
  function all(){
   const seen=new Set(),rows=[]
-  for(const raw of [...items,...extra,...local('calendar-custom')]){
+  for(const raw of [...items,...alerts.filter(x=>!x.banner&&x.status!=='取消'),...extra,...local('calendar-custom')]){
    const x={...raw}
    if(x.manual&&x.symbol&&!list.includes(x.symbol))continue
    if(x.ai){
@@ -107,6 +116,11 @@ export async function agenda(f,{el,button,link,local,save,show}){
   const meta=[x.ai?'来自新闻线索，以公告为准':x.manual?'手动添加，仅保存在此浏览器':x.kind==='财报'?(x.tentative?'预计日期，以公司公告为准；':'')+'按交易所当地日期':x.info]
   if(meta[0])more.append(el('small',meta[0]))
   if(x.url)more.append(link('查看来源 ↗',x.url))
+  if(x.alert){
+   if(x.vote)more.append(el('small','已反馈 · '+x.vote))
+   else for(const action of ['有用','没用'])more.append(button(action,()=>refreshAlerts({id:x.id,action})))
+   more.append(button('关闭提醒',()=>refreshAlerts({id:x.id,action:'关闭'})))
+  }
   if(x.manual)more.append(button('删除提醒',()=>{save('calendar-custom',local('calendar-custom').filter(y=>y.id!==x.id));render()}))
   row.append(more)
   return row
@@ -123,6 +137,21 @@ export async function agenda(f,{el,button,link,local,save,show}){
   const every=all(),rows=every.filter(filters[filter])
   // Next three key events, always visible whichever range is open.
   soon.replaceChildren()
+  const hot=alerts.filter(x=>x.banner),groups=new Map()
+  if(hot.length)soon.append(el('h2','突发'))
+  for(const x of hot){
+   const k=x.time.slice(0,10)+x.group
+   if(!groups.has(k))groups.set(k,[])
+   groups.get(k).push(describe(x,list,names))
+  }
+  for(const group of groups.values()){
+   for(const x of group.slice(0,group.length>5?4:5))soon.append(line(x))
+   if(group.length>5){
+    const more=el('details')
+    more.append(el('summary',group[0].group+' · 另有 '+(group.length-4)+' 条'),...group.slice(4).map(line))
+    soon.append(more)
+   }
+  }
   const next=every.filter(x=>x.key&&x.date>=now).slice(0,3)
   if(next.length)soon.append(el('h2','接下来最重要'),box('cards',...next.map(x=>{
    const c=button('',()=>{month=x.date.slice(0,7);selection=x.date;range='month';filter='全部';render()},'card')
@@ -235,6 +264,8 @@ export async function agenda(f,{el,button,link,local,save,show}){
   foot.open=open
  }
  render()
+ void refreshAlerts({},true)
+ const timer=setInterval(()=>{if(!root.isConnected)clearInterval(timer);else if(!document.hidden)void refreshAlerts({},true)},60000)
  for(const [i,g] of chunks(valid).entries()){
   try{const a=await api('events',g,i>0);items.push(...a.items);pending.push(...a.pending||[]);a.warnings.forEach(w=>warnings.add(w))}
   catch{warnings.add('部分日程未加载，请点右上角刷新')}

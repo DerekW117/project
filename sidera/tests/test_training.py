@@ -450,3 +450,94 @@ def test_prefix_stays_fixed(client,monkeypatch):
     assert prompts[0].split("本批")[0]==prompts[1].split("本批")[0]
     from app.training.rules import TAIL
     assert prompts[0].endswith("本批1"+TAIL) and prompts[1].endswith("本批2"+TAIL)
+
+
+def test_alert_lifecycle(client,monkeypatch):
+    from app.alerts import record,deliver
+    from app.breaking import Verdict,BJ
+    from app.db.models import CalendarEvent
+    from app.event_search import ORIGIN
+    engine=app.state.engine
+    headers={"origin":ORIGIN,"X-Sidera-Calendar":"1"}
+    def feed(body=None):
+        return client.post("http://127.0.0.1:8765/api/calendar/alerts",headers=headers,json=body or {}).json()
+    def add(i,when,status):
+        with Session(engine) as db,db.begin():
+            n=db.get(NewsItem,i)
+            n.title="卢特尼克参议院听证会"+status
+            n.published_at=datetime.now(UTC)-timedelta(minutes=6-i)
+            record(db,n,Verdict(points=[1,1,1,1,1],direct=True,subject="卢特尼克",event="听证",
+                impact="方向不明",why="国会调查",stocks=["NVDA"],when=when,status=status))
+    assert client.get("/api/alerts/switch").json()=={"enabled":False}
+    add(1,"2030-12-10","预告")
+    add(2,"2030-12-10","取消")
+    assert feed()[0]["status"]=="取消"
+    add(3,"2030-12-17","改期")
+    row,=feed()
+    assert row["date"]=="2030-12-17" and not row["banner"]
+    add(4,"","已发生")
+    row,=feed()
+    assert row["banner"]
+    asyncio.run(deliver(engine,datetime.now(BJ)))
+    assert feed(dict(id=row["id"],action="有用"))[0]["vote"]=="有用"
+    with Session(engine) as db:
+        assert db.exec(select(Feedback)).one().news_item_id==4
+        assert db.exec(select(CalendarEvent)).one().kind=="突发"
+    assert feed(dict(id=row["id"],action="关闭"))==[]
+
+
+def test_breaking_direction_rumor_screen_and_retry():
+    from app.breaking import screen,judge,level
+    n=NewsItem(title="英伟达遭政府调查",summary="",symbols=[],published_at=datetime.now(UTC))
+    class Mock:
+        calls=0
+        async def run(self,*args):
+            self.calls+=1
+            if self.calls==1:
+                return {"text":"broken"}
+            return {"text":json.dumps(dict(points=[2,1,1,1,2],subject="英伟达",event="政府调查",
+                direct=True,impact="利空",why="调查风险",stocks=["NVDA"],when="",status="待定"))}
+    gw=Mock()
+    v=asyncio.run(judge(gw,n))
+    assert gw.calls==2 and screen(n)=="监管" and level(n,v)=="突发"
+    v.impact="利好"
+    assert level(n,v)=="突发"
+    v.points[-1]=0
+    assert level(n,v)=="待证实"
+    n.title="网传英伟达遭政府调查"
+    assert not screen(n)
+
+
+def test_alert_daily_limit_and_merge(client,monkeypatch):
+    from app.alerts import deliver,BJ,record
+    from app.breaking import Verdict
+    from app.db.models import CalendarEvent
+    engine=app.state.engine
+    now=datetime.now(BJ)
+    sent=[]
+    async def collect(rows):
+        sent.append(len(rows))
+    monkeypatch.setattr("app.alerts.push",collect)
+    assert client.put("/api/alerts/switch",headers=HEADERS,json={"enabled":True}).json()["enabled"]
+    for i in range(6):
+        with Session(engine) as db,db.begin():
+            for j in range(2):
+                n=db.get(NewsItem,j+1)
+                n.title=f"英伟达收购公司{i}{j}"
+                record(db,n,Verdict(points=[2,2,2,2,2],impact="利好",subject="英伟达",event=n.title,
+                    why="扩大产能",stocks=["NVDA"],when="",status="已发生",direct=False))
+        asyncio.run(deliver(engine,now))
+    assert sent==[2]*5
+    asyncio.run(deliver(engine,now+timedelta(days=1)))
+    assert sent==[2]*6
+    with Session(engine) as db:
+        assert len(db.exec(select(CalendarEvent)).all())==12
+
+
+def test_breaking_reserved_cap_and_disabled_delivery(client):
+    from app.providers.llm.storage import reserve, BudgetExceeded, save
+    engine=app.state.engine
+    with Session(engine) as db,db.begin():
+        save(db,"daily_limit","1")
+    with pytest.raises(BudgetExceeded,match="突发额度"):
+        reserve(engine,"breaking","deepseek","x"*900000,1024)

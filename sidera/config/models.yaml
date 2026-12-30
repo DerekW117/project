@@ -1,4 +1,5 @@
 tasks:
+  breaking: deepseek
   news_score: deepseek
   impact: deepseek
   digest: deepseek
