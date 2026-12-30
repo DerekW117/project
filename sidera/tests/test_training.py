@@ -41,7 +41,7 @@ def test_feedback_mixing_export_and_examples(client, monkeypatch):
     asyncio.run(score_batch(app.state.engine, gateway))
     queue = client.get("/api/train/queue").json()
     assert [x["bucket"] for x in queue[:3]] == ["高分","低分","拿不准"]
-    label = dict(news_item_id=queue[0]["id"], label="有用", rating=5, impact_correct=True, transcript="供应变化值得关注")
+    label = dict(provenance="derek",news_item_id=queue[0]["id"], label="有用", rating=5, impact_correct=True, transcript="供应变化值得关注")
     for _ in range(2):
         assert client.post("/api/train/label", headers=HEADERS, json=label).is_success
     stats = client.get("/api/train/stats").json()
@@ -61,7 +61,7 @@ def test_weekly_and_safe_writes(client, tmp_path, monkeypatch):
     (tmp_path/".obsidian").mkdir()
     assert client.put("/api/settings/obsidian",json=dict(path=str(tmp_path), enabled=True),headers=HEADERS).is_success
     with Session(app.state.engine) as db, db.begin():
-        db.add(Feedback(news_item_id=1, label="有用", rating=4, transcript="监管决定", created_at=datetime.now(UTC)-timedelta(days=8)))
+        db.add(Feedback(provenance="derek",news_item_id=1, label="有用", rating=4, transcript="监管决定", created_at=datetime.now(UTC)-timedelta(days=8)))
     calls=[]
     async def answer(task,prompt):
         assert "监管决定" in prompt
@@ -97,7 +97,7 @@ def test_milestone_and_balance(client, monkeypatch):
                             published_at=datetime.now(UTC),fetched_at=datetime.now(UTC))
             db.add(item)
             db.flush()
-            db.add(Feedback(news_item_id=item.id,label="没用" if i<75 else "有用",rating=2,
+            db.add(Feedback(provenance="derek",news_item_id=item.id,label="没用" if i<75 else "有用",rating=2,
                             transcript="理由" if i<45 else "",voice_reason=i<30,created_at=datetime.now(UTC)))
     asyncio.run(milestone.notify_ready(engine))
     assert not calls and not stats()["ready"]
@@ -127,7 +127,7 @@ def test_perspectives_are_independent(client, monkeypatch):
     batch = client.get("/api/train/queue?mixed=true").json()
     assert next(x for x in batch if x["id"] == 1)["perspective"] == "中国市场"
     for view, tag in [("美股","没用"), ("中国市场","有用")]:
-        args = dict(news_item_id=1,perspective=view,label=tag,rating=3,transcript=view+"专属样本")
+        args = dict(provenance="derek",news_item_id=1,perspective=view,label=tag,rating=3,transcript=view+"专属样本")
         for _ in range(2):
             client.post("/api/train/label",headers=HEADERS,json=args).raise_for_status()
         stats = client.get("/api/train/stats",params={"perspective":view}).json()
@@ -149,8 +149,8 @@ def test_labels_reach_scoring_and_rescore_overwrites(client, monkeypatch):
     from app.training.scoring import examples, rescore
     engine = app.state.engine
     with Session(engine) as db, db.begin():
-        db.add(Feedback(news_item_id=1, label="没用", rating=1, transcript="", created_at=datetime.now(UTC)))
-        db.add(Feedback(news_item_id=2, label="有用", rating=4, transcript="科技龙头", created_at=datetime.now(UTC)))
+        db.add(Feedback(provenance="derek",news_item_id=1, label="没用", rating=1, transcript="", created_at=datetime.now(UTC)))
+        db.add(Feedback(provenance="derek",news_item_id=2, label="有用", rating=4, transcript="科技龙头", created_at=datetime.now(UTC)))
         db.add(TrainingScore(news_item_id=3, perspective="美股", importance=5, confidence=.9, impact="旧", model="旧",
                              scored_at=datetime.now(UTC)))
     shown = json.loads(examples(engine))
@@ -357,7 +357,7 @@ def test_cloud_china_retains_baseline_local_fits_context(client, monkeypatch):
                                 published_at=datetime.now(UTC), fetched_at=datetime.now(UTC)))
         db.flush()
         for i in range(1, 46):
-            db.add(Feedback(news_item_id=i, label="有用", perspective="中国市场", rating=4,
+            db.add(Feedback(provenance="derek",news_item_id=i, label="有用", perspective="中国市场", rating=4,
                             transcript="行业", created_at=datetime.now(UTC)))
     sizes = []
 
@@ -445,7 +445,7 @@ def test_prefix_stays_fixed(client,monkeypatch):
     monkeypatch.setattr(gw,"attempt",answer)
     for i in (1,2):
         with Session(app.state.engine) as db, db.begin():
-            db.add(Feedback(news_item_id=i,label="有用",rating=3,created_at=datetime.now(UTC)))
+            db.add(Feedback(provenance="derek",news_item_id=i,label="有用",rating=3,created_at=datetime.now(UTC)))
         asyncio.run(gw.run("news_score",f"本批{i}"))
     assert prompts[0].split("本批")[0]==prompts[1].split("本批")[0]
     from app.training.rules import TAIL
@@ -541,3 +541,25 @@ def test_breaking_reserved_cap_and_disabled_delivery(client):
         save(db,"daily_limit","1")
     with pytest.raises(BudgetExceeded,match="突发额度"):
         reserve(engine,"breaking","deepseek","x"*900000,1024)
+
+
+def test_provenance_confirmation_and_conflict(client):
+    from app.training.scoring import examples
+    engine=app.state.engine
+    with Session(engine) as db,db.begin():
+        db.get(NewsItem,3).title="财政部年度政策"
+        for i,source in enumerate(["unknown","codex_draft","derek"],1):
+            db.add(Feedback(news_item_id=i,label="没用",rating=1,provenance=source,
+                            perspective="中国市场",created_at=datetime.now(UTC)))
+    assert [r["title"] for r in json.loads(examples(engine,"中国市场"))]==["独立新闻1"]
+    history=client.get("/api/train/history").json()["items"]
+    for row in history:
+        res=client.post(f"/api/train/history/{row['id']}/confirm",headers=HEADERS)
+        assert res.status_code==(200 if row["provenance"]=="codex_draft" else 409)
+    assert {x["provenance"] for x in client.get("/api/train/history").json()["items"]}=={"unknown","codex_confirmed","derek"}
+
+
+def test_screening_does_not_enable_delivery(client):
+    assert client.get("/api/alerts/live").json()=={"enabled":False}
+    assert client.put("/api/alerts/live",headers=HEADERS,json={"enabled":True}).json()["enabled"]
+    assert not client.get("/api/alerts/switch").json()["enabled"]

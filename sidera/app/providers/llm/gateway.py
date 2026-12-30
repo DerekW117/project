@@ -91,9 +91,8 @@ class Gateway:
         with Session(self.engine) as db:
             primary = exact or value(db, "task."+task, CONFIG["tasks"].get(task))
         batch = prompt
-        if not exact and task in CONFIG.get("task_guidance", {}):
-            guidance_key = "news_score_cn" if task == "news_score" and perspective == "中国市场" else task
-            guidance = CONFIG["task_guidance"][guidance_key]
+        if not exact and task != "news_score" and task in CONFIG.get("task_guidance", {}):
+            guidance = CONFIG["task_guidance"][task]
             prompt = guidance + "\n\n" + prompt
         providers = [primary]
         if not exact and primary != CONFIG["fallback"]:
@@ -103,7 +102,7 @@ class Gateway:
             if not exact and task == "news_score":
                 from app.training.scoring import examples
                 baseline = perspective == "中国市场" and provider != "qwen"
-                key = f"example_cache3d.{perspective}.{baseline}"
+                key = f"example_cache3d2.{perspective}.{baseline}"
                 with Session(self.engine) as db, db.begin():
                     db.exec(text("BEGIN IMMEDIATE"))
                     day = today().isoformat()

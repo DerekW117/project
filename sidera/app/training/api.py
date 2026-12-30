@@ -27,6 +27,7 @@ class Label(BaseModel):
     rating: int = Field(ge=1, le=5)
     impact_correct: bool | None = None
     voice_reason: bool | None = None
+    provenance: Literal["derek","codex_draft","unknown"] = "unknown"
     transcript: str = Field(default="", max_length=4000)
 
 
@@ -62,9 +63,13 @@ def submit(request: Request, label: Label):
             if label.transcript.strip() and not label.transcript.startswith("【综合反馈"):
                 label.transcript = "【综合反馈】" + label.transcript.strip()
         row = db.exec(select(Feedback).where(Feedback.news_item_id == item.id, Feedback.perspective == label.perspective)).first()
+        if "codex" in label.transcript.casefold() or "代标" in label.transcript:
+            label.provenance="codex_draft"
         if row is None:
-            db.add(Feedback(**label.model_dump(), provenance="codex_draft" if "Codex" in label.transcript else "derek", event_id=item.cluster_id, created_at=datetime.now(UTC)))
+            db.add(Feedback(**label.model_dump(), event_id=item.cluster_id, created_at=datetime.now(UTC)))
         else:
+            if row.provenance=="codex_draft" and label.provenance!="codex_draft":
+                label.provenance="codex_draft"
             for key, val in label.model_dump().items():
                 setattr(row, key, val)
         db.commit()
@@ -96,6 +101,17 @@ def stats(request: Request, perspective: View = "美股"):
                     need_negative=counts["没用"] * 4 < total, need_reason=reasons * 100 < total * 15)
 
 
+@router.post("/history/{item_id}/confirm")
+def confirm_draft(request: Request,item_id:int):
+    with Session(request.app.state.engine) as db,db.begin():
+        row=db.get(Feedback,item_id)
+        if not row or row.provenance!="codex_draft":
+            raise HTTPException(409,"仅可逐条确认代标草稿")
+        row.provenance="codex_confirmed"
+        db.add(row)
+        return {"provenance":row.provenance}
+
+
 @router.get("/history")
 def history(request: Request, offset: int = Query(0, ge=0), query: str = Query("", max_length=200)):
     with Session(request.app.state.engine) as db:
@@ -109,7 +125,7 @@ def history(request: Request, offset: int = Query(0, ge=0), query: str = Query("
         rows = db.exec(statement.order_by(Feedback.created_at.desc(), Feedback.id.desc())
                        .offset(offset).limit(21)).all()
         return {"more": len(rows) > 20, "items": [
-            dict(id=f.id, title=b.get("title",n.title), summary=b.get("summary",n.summary), url=n.url, source=source,
+            dict(id=f.id, provenance=f.provenance, title=b.get("title",n.title), summary=b.get("summary",n.summary), url=n.url, source=source,
                  created_at=f.created_at, perspective=f.perspective, label=f.label,
                  rating=f.rating, impact_correct=f.impact_correct, transcript=f.transcript)
             for f, n, source in rows[:20]

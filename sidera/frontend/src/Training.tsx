@@ -93,7 +93,7 @@ export function Training(){
    if(!item || !label || !rating || saving.current || voice)return;
    saving.current=true;setBusy(true);
    try{
-     await api("train/label","POST",{news_item_id:item.id,perspective:view,label,rating,impact_correct:impact==="无判断"?null:impact==="正确",transcript:note,voice_reason:voiceReason&&!!note.trim()});
+     await api("train/label","POST",{provenance:"derek",news_item_id:item.id,perspective:view,label,rating,impact_correct:impact==="无判断"?null:impact==="正确",transcript:note,voice_reason:voiceReason&&!!note.trim()});
      try { sessionStorage.removeItem(draftKey); } catch { /* Storage may be disabled. */ }
      const other=views.find(v=>v!==view && item.options[v]);
      if(otherView && other){

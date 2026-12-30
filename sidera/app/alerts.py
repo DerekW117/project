@@ -179,9 +179,11 @@ async def alerts(request:Request):
         return JSONResponse(feed(db,datetime.now(BJ)),headers=HEADERS)
 
 
+@router.api_route("/api/alerts/live",methods=["GET","PUT"],dependencies=[Depends(local_request)])
 @router.api_route("/api/alerts/switch",methods=["GET","PUT"],dependencies=[Depends(local_request)])
 async def switch(request:Request):
+    setting="breaking.live" if request.url.path.endswith("/live") else SWITCH
     with Session(request.app.state.engine) as db,db.begin():
         if request.method=="PUT":
-            save(db,SWITCH,"on" if (await request.json()).get("enabled") is True else "off")
-        return {"enabled":value(db,SWITCH,"off")=="on"}
+            save(db,setting,"on" if (await request.json()).get("enabled") is True else "off")
+        return {"enabled":value(db,setting,"off")=="on"}

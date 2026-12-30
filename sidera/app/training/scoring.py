@@ -47,13 +47,18 @@ def examples(engine, perspective="美股", *, preserve_baseline=False):
                        .where(Feedback.perspective == perspective)
                        .order_by(has_reason.desc(), Feedback.created_at.desc(), Feedback.id.desc())).all()
         pref = Preferences(db)
-        trusted, extra = [], []
-        for f,n in rows:
-            if conflict(f,n,bool(pref.symbols.intersection(n.symbols))):
-                continue
-            (trusted if f.provenance in ("derek","codex_confirmed") else extra).append((f,n.title))
-        limit = 150 if preserve_baseline else 40
-        return example_text((balanced(trusted,limit)+balanced(extra,limit))[:limit])
+        return sample_text(rows,pref,150 if preserve_baseline else 40)
+
+
+def sample_text(rows,pref,limit):
+    trusted, extra = [], []
+    for f,n in rows:
+        if f.provenance not in {"derek","codex_confirmed","codex_draft"}:
+            continue
+        if conflict(f,n,bool(pref.symbols.intersection(n.symbols))):
+            continue
+        (extra if f.provenance=="codex_draft" else trusted).append((f,n.title))
+    return example_text((balanced(trusted,limit)+balanced(extra,limit))[:limit])
 
 
 def unlabelled(perspective):

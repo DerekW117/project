@@ -21,6 +21,10 @@ from .scoring import score_batch
 async def poll(engine,gateway):
     now = datetime.now(UTC)
     await collect(engine, now - timedelta(hours=2), now)
+    # The approval for historical replay does not start paid live monitoring.
+    with Session(engine) as db:
+        if value(db,"breaking.live","off")!="on":
+            return
     from app.alerts import scan
     await scan(engine,gateway)
 
